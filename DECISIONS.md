@@ -1,0 +1,13 @@
+# Decisions
+
+Follow the setup commands in [README.md](README.md). `download_market_history.py` produces the daily input files, `trailing_volatility_and_correlation.py` reports trailing volatility and correlations, and `backtest_hedges.py` reports historical hedge results.
+
+## November 27, 2026 — Four hedge policies on matched historical windows
+
+Run `python3 backtest_hedges.py VTI data/vti.csv --compare-hedges` and repeat with GLD and XLK. Kept 0.05 reference units as an untuned half-width. The fixed-band policies change the hedge target, and the adaptive policy changes the width around delta. The same year-end estimates and holder rule apply to all four. The default-width replay covered 4,752 VTI, 3,996 GLD, and 5,507 XLK windows. Cash only had the lowest historical required premium for each fund. Among the active hedges, the one-day minimum-variance target had the lowest historical required premium for all three. Pricing under the project's no-risk-premium assumption requires a separate evaluation.
+
+## November 27, 2026 — Data history and estimation windows
+
+Kept each fund's full available Yahoo history through the project cutoff. Truncating all files to GLD's listing would discard 860 VTI sessions and 1,485 XLK sessions. The download produced 6,396 VTI rows, 5,536 GLD rows and 7,021 XLK rows. All three November 19 closes matched the brief.
+
+Kept five years as the baseline lookback and ten years for sensitivity. Running `python trailing_volatility_and_correlation.py --as-of 2026-11-19` gave five-year annualized volatilities of 17.70% for VTI, 19.28% for GLD and 26.60% for XLK. The ten-year values were 18.40%, 16.61% and 25.38%. This comparison measures sensitivity to the estimation period. Hedge performance under the two estimates has yet to be tested.

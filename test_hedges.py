@@ -1,0 +1,120 @@
+import unittest
+from contextlib import redirect_stdout
+from datetime import date, timedelta
+from io import StringIO
+from math import exp, log, sqrt
+from statistics import stdev
+from unittest.mock import Mock, patch
+
+from backtest_hedges import Bar, backtest, calibration, compare_hedges
+from contract_terms_and_assumptions import CONTRACTS, TRADING_FEE, Contract
+from hedge_and_exercise_rules import (
+    State,
+    adaptive_delta_band,
+    band_position,
+    delta_band,
+    minimum_variance_band,
+    unhedged,
+)
+from pricing import PROBABILITIES, PutModel
+
+
+class HedgeTests(unittest.TestCase):
+    def test_band_and_adaptive_width(self):
+        for position, expected in [(-0.8, -0.6), (-0.55, -0.55), (0.0, -0.4)]:
+            self.assertAlmostEqual(band_position(position, -0.5, 0.1), expected)
+        self.assertEqual(band_position(0, -0.5, 0), -0.5)
+
+        contract = Contract(112, 3.2)
+        model = Mock()
+        model.delta.return_value = -0.5
+        opening = State(date(2020, 1, 1), (100,), 4, contract)
+        late = State(date(2020, 1, 4), (100, 101, 105, 109), 1, contract)
+        self.assertAlmostEqual(adaptive_delta_band(opening, 0, model=model, width=0.1), -0.4)
+        # Three quarters of the horizon and three quarters of the way to the barrier.
+        self.assertAlmostEqual(adaptive_delta_band(late, 0, model=model, width=0.1), -0.25)
+        self.assertEqual(adaptive_delta_band(late, 0, model=model, width=0), -0.5)
+
+    def test_one_day_minimum_variance_slope(self):
+        # Total next values are 90, 100 and 110; 1% of each ex-distribution close is cash.
+        vol = 0.1 * sqrt(252 / 3)
+        model = PutModel(Contract(108, 3, strike=100), 1, vol, 252 * log(1.01), 0)
+        expected = -(100 - 90 / 1.01) / 20
+        self.assertAlmostEqual(model.minimum_variance(1, 100), expected)
+        growth_model = PutModel(Contract(112, 3), 1, vol, 0.02, 0.04)
+        gross = [f * growth_model.with_distribution for f in growth_model.price_factors]
+        avg = sum(p * g for p, g in zip(PROBABILITIES, gross))
+        self.assertAlmostEqual(avg, exp(0.04 / 252))
+        self.assertAlmostEqual(sum(p * (g - avg)**2 for p, g in zip(PROBABILITIES, gross)), vol**2 / 252)
+        flat = PutModel(Contract(112, 3), 1, 0, 0, 0)
+        self.assertEqual(flat.minimum_variance(1, 100), 0)
+
+    def test_delta_stays_on_live_side_of_barrier(self):
+        model = PutModel(Contract(112, 3.2), 1, 3, 0, 0.04)
+        self.assertGreater(model.value(1, 111.99), 0)
+        self.assertEqual(model.value(1, 112), 0)
+        # Only the down branch finishes in the money.
+        expected = -exp(-0.04 / 252) * PROBABILITIES[0] * model.price_factors[0]
+        self.assertAlmostEqual(model.delta(1, 111.99), expected)
+
+    def test_all_policies_stop_and_liquidate_once(self):
+        contract = Contract(112, 3.2, strike=100)
+        model = PutModel(contract, 3, 0.30, 0.02, 0.05)
+        cases = [
+            ([100, 60, 80, 90], 1, "exercise"),
+            ([100, 112, 90, 90], 1, "knock-out"),
+            ([100, 103, 104, 99], 3, "expiry"),
+        ]
+        for prices, end, reason in cases:
+            bars = [Bar(date(2020, 1, 1) + timedelta(days=i), p) for i, p in enumerate(prices)]
+            for policy in (unhedged, delta_band, minimum_variance_band, adaptive_delta_band):
+                with self.subTest(policy=policy.__name__, reason=reason):
+                    holdings = [0.0]
+
+                    def record(state, position):
+                        if policy is unhedged:
+                            target = policy(state, position)
+                        else:
+                            target = policy(state, position, model=model, width=0.05)
+                        holdings.append(target)
+                        return target
+
+                    result = backtest(bars, contract, record, exercise=model.exercise)
+                    self.assertEqual((result.end_date, result.reason), (bars[end].date, reason))
+                    self.assertEqual(len(holdings), end + 1)
+                    holdings.append(0.0)
+                    trades = [abs(after - before) for before, after in zip(holdings, holdings[1:])]
+                    expected = TRADING_FEE * sum(size * price for size, price in zip(trades, prices))
+                    self.assertAlmostEqual(result.fees, expected)
+                    if policy is not unhedged:
+                        self.assertGreater(result.fees, 0)
+
+    def test_calibration_uses_trailing_total_returns_and_distributions(self):
+        history = [
+            Bar(date(2015, 12, 31), 100),
+            Bar(date(2019, 12, 31), 100, distribution=5),
+            Bar(date(2020, 6, 30), 110, distribution=1),
+            Bar(date(2020, 12, 31), 121, distribution=2, rate=0.04),
+        ]
+        self.assertIsNone(calibration(history[1:]))
+        vol, distribution_yield, rate = calibration(history)
+        self.assertAlmostEqual(vol, stdev([0.05, 0.11, 123 / 110 - 1]) * sqrt(252))
+        self.assertAlmostEqual(distribution_yield, 3 / 121)
+        self.assertEqual(rate, 0.04)
+
+    def test_historical_comparison_freezes_inputs_by_start_year(self):
+        bars = [Bar(date(year, 12, 31), 100) for year in range(2015, 2021)]
+        for year in (2021, 2022):
+            for month, close in [(1, 98), (6, 104), (12, 108)]:
+                bars.append(Bar(date(year, month, 15), close))
+        output = StringIO()
+        with patch("backtest_hedges.PutModel", wraps=PutModel) as build, redirect_stdout(output):
+            compare_hedges("VTI", bars, sessions=2, width=0.05)
+        self.assertEqual(build.call_count, 2)
+        for call, cutoff in zip(build.call_args_list, (6, 9)):
+            self.assertEqual(call.args, (CONTRACTS["VTI"], 2, *calibration(bars[:cutoff])))
+        self.assertIn("4 windows per strategy", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
