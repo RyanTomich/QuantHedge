@@ -1,0 +1,5 @@
+{
+  "VTI": {"strategy": "delta_band", "band_width": 0.04},
+  "GLD": {"strategy": "unhedged"},
+  "XLK": {"strategy": "minimum_variance_band", "band_width": 0.06}
+}

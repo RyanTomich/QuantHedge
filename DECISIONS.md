@@ -4,7 +4,7 @@ Follow the setup commands in [README.md](README.md). `data/download_market_histo
 
 ## November 27, 2026 — Four hedge policies on matched historical windows
 
-Run `python3 -m benchmark.backtest_hedges VTI data/vti.csv --compare-hedges` and repeat with GLD and XLK. Kept 0.05 reference units as an untuned half-width. The fixed-band policies change the hedge target, and the adaptive policy changes the width around delta. The same year-end estimates and holder rule apply to all four. The default-width replay covered 4,752 VTI, 3,996 GLD, and 5,507 XLK windows. Cash only had the lowest historical required premium for each fund. Among the active hedges, the one-day minimum-variance target had the lowest historical required premium for all three. Pricing under the project's no-risk-premium assumption requires a separate evaluation.
+Run `python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies unhedged delta_band minimum_variance_band adaptive_delta_band` and repeat with GLD and XLK. Kept 0.05 reference units as an untuned half-width. The fixed-band policies change the hedge target, and the adaptive policy changes the width around delta. The same year-end estimates and holder rule apply to all four. The default-width replay covered 4,752 VTI, 3,996 GLD, and 5,507 XLK windows. Cash only had the lowest historical required premium for each fund. Among the active hedges, the one-day minimum-variance target had the lowest historical required premium for all three. Pricing under the project's no-risk-premium assumption requires a separate evaluation.
 
 ## November 27, 2026 — Data history and estimation windows
 

@@ -6,12 +6,11 @@ from datetime import date
 from functools import partial
 from itertools import groupby
 from math import exp, isfinite, sqrt
-from statistics import mean, pvariance, stdev
+from statistics import stdev
 
 from src.constants import (
     ANNUAL_RATE,
     CONTRACTS,
-    RISK_AVERSION,
     SESSIONS,
     START_LEVEL,
     TRADING_FEE,
@@ -28,6 +27,17 @@ from src.hedg_strategies import (
 from src.pricing import PutModel, SESSIONS_PER_YEAR
 
 
+DEFAULT_BAND_WIDTH = 0.05
+# Bind each hedge to the calibration for its start year.
+STRATEGIES = {
+    "unhedged": lambda model, width: unhedged,
+    "fixed_short": lambda model, width: fixed_short,
+    "delta_band": lambda model, width: partial(delta_band, model=model, width=width),
+    "minimum_variance_band": lambda model, width: partial(minimum_variance_band, model=model, width=width),
+    "adaptive_delta_band": lambda model, width: partial(adaptive_delta_band, model=model, width=width),
+}
+
+
 @dataclass(frozen=True)
 class Bar:
     date: date
@@ -42,6 +52,7 @@ class Result:
     fees: float  # C, total dollars paid on trade dates
     end_date: date
     reason: str
+    start_date: date
 
 
 def backtest(bars, contract, strategy, *, exercise=hold_to_expiry, fee=TRADING_FEE):
@@ -83,26 +94,7 @@ def backtest(bars, contract, strategy, *, exercise=hold_to_expiry, fee=TRADING_F
             if reason != "knock-out":
                 cash -= max(contract.strike - level, 0.0)
             # After settlement the account holds only cash, so discount at settlement.
-            return Result(cash * exp(-log_growth), fees, bar.date, reason)
-
-
-def summarize(results, contract, risk_aversion=RISK_AVERSION):
-    profits = [r.pnl for r in results]
-    variance = pvariance(profits)
-    avg = mean(profits)
-    score = avg - risk_aversion * variance / 2
-    return {
-        "mean fees": mean(r.fees for r in results),
-        "mean P&L": avg,
-        "SD P&L": sqrt(variance),
-        "score": score,
-        "required premium": contract.premium - score,
-    }
-
-
-def print_summary(name, results, contract):
-    metrics = summarize(results, contract)
-    print(name, " | ".join(f"{k} {v:.4f}" for k, v in metrics.items()))
+            return Result(cash * exp(-log_growth), fees, bar.date, reason, bars[0].date)
 
 
 def years_before(day, years):
@@ -128,12 +120,10 @@ def calibration(history):
     return volatility, distributions / last.close, last.rate
 
 
-def compare_hedges(fund, bars, sessions, width):
+def compare_hedges(fund, bars, sessions, width, strategies=tuple(STRATEGIES)):
     contract = CONTRACTS[fund]
-    policies = (unhedged, delta_band, minimum_variance_band, adaptive_delta_band)
-    results = {policy: [] for policy in policies}
-    print(f"{fund} | historical replay | {sessions} sessions | "
-          f"premium ${contract.premium:.2f} | band width {width:g}")
+    results = {name: [] for name in strategies}
+    calibrations = {}
     starts = range(len(bars) - sessions)
     for year, indices in groupby(starts, key=lambda i: bars[i].date.year):
         indices = list(indices)
@@ -145,32 +135,29 @@ def compare_hedges(fund, bars, sessions, width):
             continue
         as_of = bars[first - 1].date
         volatility, distribution_yield, rate = inputs
-        print(f"{year} | {len(indices)} windows | as of {as_of} | "
-              f"vol since {years_before(as_of, 5)}: {volatility:.2%} | "
-              f"yield since {years_before(as_of, 1)}: {distribution_yield:.2%} | rate {rate:.2%}")
+        calibrations[year] = {
+            "windows_per_strategy": len(indices),
+            "as_of": as_of.isoformat(), "volatility_since": years_before(as_of, 5).isoformat(),
+            "yield_since": years_before(as_of, 1).isoformat(), "volatility": volatility,
+            "distribution_yield": distribution_yield, "rate": rate,
+        }
         model = PutModel(contract, sessions, volatility, distribution_yield, rate)
-        for policy in policies:
-            strategy = policy if policy is unhedged else partial(policy, model=model, width=width)
-            results[policy].extend(
+        for name, outcomes in results.items():
+            strategy = STRATEGIES[name](model, width)
+            outcomes.extend(
                 backtest(bars[i:i + sessions + 1], contract, strategy, exercise=model.exercise)
                 for i in indices
             )
-    if not results[unhedged]:
+    if not calibrations:
         raise ValueError("no complete windows with five years of history at the preceding year-end")
-    print(f"Historical replay | {len(results[unhedged])} windows per strategy")
-    for policy in policies:
-        print_summary(policy.__name__, results[policy], contract)
+    return results, calibrations
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Compare hedges on rolling historical contracts.")
-    parser.add_argument("fund", choices=CONTRACTS)
-    parser.add_argument("csv", help="daily rows for one fund, oldest first")
-    parser.add_argument("--sessions", type=int, default=SESSIONS)
-    parser.add_argument("--compare-hedges", action="store_true", help="replay the four hedging strategies")
-    parser.add_argument("--band-width", type=float, default=0.05, help="comparison half-width in reference units")
-    args = parser.parse_args()
-    with open(args.csv, newline="") as source:
+def load_bars(csv_path, sessions):
+    with open(csv_path, newline="") as source:
+        rows = csv.DictReader(source)
+        if not {"date", "close"}.issubset(rows.fieldnames or ()):
+            raise ValueError("daily CSV needs date and close columns")
         bars = [
             Bar(
                 date.fromisoformat(row["date"]),
@@ -178,31 +165,45 @@ def main():
                 float(row.get("distribution") or 0),
                 float(row.get("rate") or ANNUAL_RATE),
             )
-            for row in csv.DictReader(source)
+            for row in rows
         ]
-    if not 1 <= args.sessions < len(bars):
-        parser.error("need at least one session and one more close than sessions")
+    if not 1 <= sessions < len(bars):
+        raise ValueError("need at least one session and one more close than sessions")
+    if any(prev.date >= bar.date for prev, bar in zip(bars, bars[1:])):
+        raise ValueError("daily rows must have unique dates, oldest first")
+    return bars
 
-    if args.compare_hedges:
-        if not isfinite(args.band_width) or args.band_width < 0:
-            parser.error("band width must be finite and nonnegative")
-        if any(prev.date >= bar.date for prev, bar in zip(bars, bars[1:])):
-            parser.error("daily rows must have unique dates, oldest first")
-        try:
-            compare_hedges(args.fund, bars, args.sessions, args.band_width)
-        except ValueError as error:
-            parser.error(str(error))
-        return
 
-    contract = CONTRACTS[args.fund]
-    starts = range(len(bars) - args.sessions)
-    print(f"{args.fund} | windows {len(starts)} | premium ${contract.premium:.2f}")
-    for strategy in (unhedged, fixed_short):
-        results = [
-            backtest(bars[i:i + args.sessions + 1], contract, strategy)
-            for i in starts
-        ]
-        print_summary(strategy.__name__, results, contract)
+def replay(args, csv_path):
+    bars = load_bars(csv_path, args.sessions)
+    if not isfinite(args.band_width) or args.band_width < 0:
+        raise ValueError("band width must be finite and nonnegative")
+    return compare_hedges(args.fund, bars, args.sessions, args.band_width, args.strategies)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compare hedges on rolling historical contracts.")
+    parser.add_argument("fund", choices=CONTRACTS)
+    parser.add_argument("csv", help="daily rows for one fund, oldest first")
+    parser.add_argument("--sessions", type=int, default=SESSIONS)
+    parser.add_argument(
+        "--strategies", metavar="NAME", nargs="+", action="extend", choices=STRATEGIES,
+        help=f"compare in the given order (defaults to {', '.join(STRATEGIES)})",
+    )
+    parser.add_argument("--band-width", type=float, default=DEFAULT_BAND_WIDTH, help="comparison half-width in reference units")
+    parser.add_argument("--title", help="name this run (defaults to FUND historical replay)")
+    args = parser.parse_args()
+    if args.strategies is None:
+        args.strategies = list(STRATEGIES)
+    elif len(args.strategies) != len(set(args.strategies)):
+        parser.error("--strategies contains duplicate names")
+    try:
+        from benchmark.runs import save_run
+
+        path = save_run(args, replay)
+        print(f"Saved comparison to {path / 'strategy_comparison.csv'}")
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

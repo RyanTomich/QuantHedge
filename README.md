@@ -1,31 +1,68 @@
 # QuantHedge
 
-A Python backtest for a bank hedging one short put. It uses only the standard library (Python 3.9+).
+A Python backtest for a bank hedging one short put. The historical replay uses the standard library. Its reports use Matplotlib and NumPy.
 
 ## Run a historical backtest
 
-After downloading the project data as described below, run the VTI replay from the repository root.
+From the repository root, set up a Python 3.9+ environment (3.12+ if downloading data). With the fund histories in `data/`, run the VTI replay.
 
 ```sh
-python3 -m benchmark.backtest_hedges VTI data/vti.csv
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r benchmark/requirements.txt
+python -m benchmark.backtest_hedges VTI data/vti.csv
 ```
 
 Supply one row per trading day, oldest first, with positive split-adjusted closes that exclude distributions. The optional `distribution` column is cash per share on the ex-date and defaults to zero. The optional `rate` column is the annual continuously compounded cash rate from that close to the next, in decimal form. It defaults to 0.0371.
 
-Each rolling window starts at a reference level of 100 and spans 251 trading intervals by default. All strategies see the same windows. The summary gives each window equal weight and uses population variance. Its score and required premium describe the supplied paths. Historical returns can include a market risk premium, so a project pricing estimate requires paths with the stipulated expected total return.
+Each rolling window starts at a reference level of 100 and spans 251 trading intervals by default. All strategies see the same windows. The summary gives each window equal weight and uses population variance. Its objective and required premium describe the supplied paths. Historical returns can include a market risk premium, so a project pricing estimate requires paths with the stipulated expected total return.
 
-## Compare the four hedges
+## Save a benchmark run
+
+Every successful benchmark saves a timestamped folder under `runs/` and prints the path to `strategy_comparison.csv`. Open that CSV for the full-precision comparison table, with one row per selected strategy. The default title is the fund followed by “historical replay”. To name an experiment, pass `--title`.
 
 ```sh
-python3 -m benchmark.backtest_hedges VTI data/vti.csv --compare-hedges --band-width 0.05
+python3 -m benchmark.backtest_hedges VTI data/vti.csv --title "VTI baseline"
+```
+
+`runs/` is a local archive ignored by Git. Project code, tests, and documentation must work from a fresh checkout without reading, importing, or linking to any archived run. Each folder contains the following standalone research outputs.
+
+- `strategy_comparison.csv` gives each strategy's fees, mean and standard deviation of discounted P&L (W), objective L, paid and historical required premiums, loss frequency, fifth percentile of W, and mean W of the worst 5% of windows. L is −mean(W) + 0.1 × variance(W), and the historical required premium is the paid premium plus L. The percentile uses linear interpolation. The tail mean takes the lowest 5% of observations, rounding the count up.
+- `window_outcomes.csv` gives the contract start and settlement dates, exit reason, fees, W, and premium-excluded P&L (X = W − P) for each strategy and window. Both CSVs include the fund, horizon, sample dates, exercise rule, and strategy settings. Monetary columns are in dollars per contract.
+- `objective_by_strategy.png` shows one bar per selected strategy for the historical objective L. Lower values are better.
+- `risk_vs_pnl.png` compares mean W, its standard deviation, and mean fees. `pnl_distribution.png` shows the full empirical distribution and lower tail. `pnl_by_start_date.png` shows X on matched start dates and differences from unhedged when selected alongside another strategy. `outcomes_by_exit.png` compares fees and W by knock-out, early exercise, and expiry.
+- `snapshot/` holds the calculation and reporting code and its dependency requirements. Its `run.json` records the selected strategies, settings, annual calibration dates and values, start time, Python and plotting library versions, and input CSV path and SHA-256 checksum.
+
+## Choose strategies
+
+Omit `--strategies` to run `unhedged`, `fixed_short`, `delta_band`, `minimum_variance_band`, and `adaptive_delta_band` in that order. To choose a single hedge or a subset, pass space-separated names in the order you want the results.
+
+```sh
+python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short
+python3 -m benchmark.backtest_hedges VTI data/vti.csv \
+  --strategies minimum_variance_band delta_band --title "VTI band comparison"
 python3 -m unittest -v
 ```
 
-Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Cash only, fixed-band delta, fixed-band minimum variance, and adaptive-band delta replay identical windows with a single holder rule. Each band keeps the current holding inside its bounds and trades to the nearest edge outside. The half-width defaults to 0.05 reference units. A zero width rebalances to the target daily. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
+Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selection uses the same calibrated windows and holder rule, including a single cash-only or fixed-short hedge. Each band keeps the current holding inside its bounds and trades to the nearest edge outside. The `--band-width` half-width defaults to 0.05 reference units. A zero width rebalances to the target daily. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
 
 The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point grid, three outcomes per session and 252 equal steps per year. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
 
-The replay prints one calibration per start year and skips years without five years of prior history. At the last close of the previous year, it measures annualized volatility from five years of daily total returns and annual distribution yield from the last twelve months' cash distributions divided by that close. It freezes both estimates and the prevailing cash rate for that year's contracts. The model spreads distributions across sessions. The historical cash account uses actual distributions, dates, and rates.
+The replay records each start year's calibration and window count in `snapshot/run.json` and skips years without five years of prior history. At the last close of the previous year, it measures annualized volatility from five years of daily total returns and annual distribution yield from the last twelve months' cash distributions divided by that close. It freezes both estimates and the prevailing cash rate for that year's contracts. The model spreads distributions across sessions. The historical cash account uses actual distributions, dates, and rates.
+
+## Replay the combined book
+
+Choose one hedge each for VTI, GLD and XLK in a JSON file. The example below runs one contract per fund and compares the chosen hedges with leaving all three contracts unhedged.
+
+```sh
+python -m benchmark.combined_book --config benchmark/example_book.json --title "Example combined book"
+```
+
+Use `benchmark/example_book.json` as a starting point for your selections. Each fund requires a `strategy`. Band strategies accept an optional `band_width` (default 0.05). The CLI reads `vti.csv`, `gld.csv` and `xlk.csv` from `--data-dir` (default `data/`) and uses `--sessions` (default 251) for all three legs.
+
+Each fund uses its full available calibration history. The book pairs eligible contracts by start date on a common trading calendar. Each leg can settle on its own date. For each matched window, the book sums the three fees and the three discounted P&Ls. The historical required premium is the $12.67 received plus the book objective. The cushion is the amount received less that required premium. The project's forward pricing decision requires a separate evaluation under its stipulated expected returns.
+
+The command prints the path to `book_summary.csv`, which compares both books in dollars per three-contract book. `book_outcomes.csv` gives every matched start, each leg's hedge, P&L, fees, settlement date and exit reason, and the book totals. Three figures show the P&L distribution and lower tail, the pairwise covariance adjustments from standalone premiums to book premium, and outcomes by start date with leg contributions for the worst chosen window. Each run saves the exact input config as `book.json` and the effective settings, data fingerprints, per-fund calibrations, and source in `snapshot/`.
 
 ## Download the project data
 
@@ -35,6 +72,7 @@ The optional data tools use Python 3.12+. From the repo root:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r data/requirements-data.txt
+python -m pip install -r benchmark/requirements.txt
 python -m data.download_market_history
 python -m benchmark.backtest_hedges VTI data/vti.csv
 python -m data.trailing_volatility_and_correlation --as-of 2026-11-19
@@ -48,6 +86,6 @@ For historical replays, the cash proxy uses the previous federal business day's 
 
 ## Add a strategy
 
-In `src/hedg_strategies.py`, write a function taking `(state, position)` and returning the desired holding in reference units. Negative holdings are short. For example, `return position` keeps the existing hedge without a fee. The state contains the date, levels observed through the current close, sessions remaining, and contract terms. Add the function to the comparison in `benchmark/backtest_hedges.py`, or call `backtest(bars, contract, strategy)` directly on one complete path.
+In `src/hedg_strategies.py`, write a function taking `(state, position)` and returning the desired holding in reference units. Negative holdings are short. For example, `return position` keeps the existing hedge without a fee. The state contains the date, levels observed through the current close, sessions remaining, and contract terms. Register the hedge in `STRATEGIES` in `benchmark/backtest_hedges.py` to include it in the CLI and default comparison, or call `backtest(bars, contract, strategy)` directly on one complete path.
 
-The default holder waits until expiry. To test early exercise, pass a function such as `exercise=lambda state: state.levels[-1] <= 80` to each backtest. The engine checks the knock-out first, closes the hedge on termination, and discounts the final cash to the start date. Change premiums, barriers, strike, fees, cash rate, horizon, risk aversion, and example hedge size in `src/constants.py`.
+When calling `backtest` directly, the default holder waits until expiry. To test early exercise, pass a function such as `exercise=lambda state: state.levels[-1] <= 80`. The engine checks the knock-out first, closes the hedge on termination, and discounts the final cash to the start date. Change premiums, barriers, strike, fees, cash rate, horizon, risk aversion, and example hedge size in `src/constants.py`.

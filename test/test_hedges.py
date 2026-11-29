@@ -1,7 +1,5 @@
 import unittest
-from contextlib import redirect_stdout
 from datetime import date, timedelta
-from io import StringIO
 from math import exp, log, sqrt
 from statistics import stdev
 from unittest.mock import Mock, patch
@@ -13,6 +11,7 @@ from src.hedg_strategies import (
     adaptive_delta_band,
     band_position,
     delta_band,
+    fixed_short,
     minimum_variance_band,
     unhedged,
 )
@@ -67,12 +66,12 @@ class HedgeTests(unittest.TestCase):
         ]
         for prices, end, reason in cases:
             bars = [Bar(date(2020, 1, 1) + timedelta(days=i), p) for i, p in enumerate(prices)]
-            for policy in (unhedged, delta_band, minimum_variance_band, adaptive_delta_band):
+            for policy in (unhedged, fixed_short, delta_band, minimum_variance_band, adaptive_delta_band):
                 with self.subTest(policy=policy.__name__, reason=reason):
                     holdings = [0.0]
 
                     def record(state, position):
-                        if policy is unhedged:
+                        if policy in (unhedged, fixed_short):
                             target = policy(state, position)
                         else:
                             target = policy(state, position, model=model, width=0.05)
@@ -107,13 +106,20 @@ class HedgeTests(unittest.TestCase):
         for year in (2021, 2022):
             for month, close in [(1, 98), (6, 104), (12, 108)]:
                 bars.append(Bar(date(year, month, 15), close))
-        output = StringIO()
-        with patch("benchmark.backtest_hedges.PutModel", wraps=PutModel) as build, redirect_stdout(output):
-            compare_hedges("VTI", bars, sessions=2, width=0.05)
+        with patch("benchmark.backtest_hedges.PutModel", wraps=PutModel) as build:
+            with patch("benchmark.backtest_hedges.backtest", wraps=backtest) as replay:
+                outcomes, calibrations = compare_hedges(
+                    "VTI", bars, sessions=2, width=0.05, strategies=["fixed_short"])
+        self.assertEqual(replay.call_count, 4)
+        for call in replay.call_args_list:
+            self.assertIs(call.args[2], fixed_short)
+            self.assertIs(call.kwargs["exercise"].__func__, PutModel.exercise)
         self.assertEqual(build.call_count, 2)
         for call, cutoff in zip(build.call_args_list, (6, 9)):
             self.assertEqual(call.args, (CONTRACTS["VTI"], 2, *calibration(bars[:cutoff])))
-        self.assertIn("4 windows per strategy", output.getvalue())
+        self.assertEqual(len(outcomes["fixed_short"]), 4)
+        self.assertEqual({year: entry["windows_per_strategy"] for year, entry in calibrations.items()},
+                         {2021: 3, 2022: 1})
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
 # Downloaded market histories
 /data/*.csv
 
+# Local benchmark snapshots and results
+/runs/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
