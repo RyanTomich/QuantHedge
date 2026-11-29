@@ -9,7 +9,7 @@ import pandas as pd
 import yfinance as yf
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
-from contract_terms_and_assumptions import CONTRACTS
+from src.constants import CONTRACTS
 
 
 CUTOFF = pd.Timestamp("2026-11-19")

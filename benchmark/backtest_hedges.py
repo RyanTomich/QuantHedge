@@ -8,7 +8,7 @@ from itertools import groupby
 from math import exp, isfinite, sqrt
 from statistics import mean, pvariance, stdev
 
-from contract_terms_and_assumptions import (
+from src.constants import (
     ANNUAL_RATE,
     CONTRACTS,
     RISK_AVERSION,
@@ -16,7 +16,7 @@ from contract_terms_and_assumptions import (
     START_LEVEL,
     TRADING_FEE,
 )
-from hedge_and_exercise_rules import (
+from src.hedg_strategies import (
     State,
     adaptive_delta_band,
     delta_band,
@@ -25,7 +25,7 @@ from hedge_and_exercise_rules import (
     minimum_variance_band,
     unhedged,
 )
-from pricing import PutModel, SESSIONS_PER_YEAR
+from src.pricing import PutModel, SESSIONS_PER_YEAR
 
 
 @dataclass(frozen=True)

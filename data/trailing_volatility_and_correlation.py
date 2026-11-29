@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from contract_terms_and_assumptions import CONTRACTS
+from src.constants import CONTRACTS
 
 
 def daily_returns(directory):

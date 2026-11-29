@@ -6,9 +6,9 @@ from math import exp, log, sqrt
 from statistics import stdev
 from unittest.mock import Mock, patch
 
-from backtest_hedges import Bar, backtest, calibration, compare_hedges
-from contract_terms_and_assumptions import CONTRACTS, TRADING_FEE, Contract
-from hedge_and_exercise_rules import (
+from benchmark.backtest_hedges import Bar, backtest, calibration, compare_hedges
+from src.constants import CONTRACTS, TRADING_FEE, Contract
+from src.hedg_strategies import (
     State,
     adaptive_delta_band,
     band_position,
@@ -16,7 +16,7 @@ from hedge_and_exercise_rules import (
     minimum_variance_band,
     unhedged,
 )
-from pricing import PROBABILITIES, PutModel
+from src.pricing import PROBABILITIES, PutModel
 
 
 class HedgeTests(unittest.TestCase):
@@ -108,7 +108,7 @@ class HedgeTests(unittest.TestCase):
             for month, close in [(1, 98), (6, 104), (12, 108)]:
                 bars.append(Bar(date(year, month, 15), close))
         output = StringIO()
-        with patch("backtest_hedges.PutModel", wraps=PutModel) as build, redirect_stdout(output):
+        with patch("benchmark.backtest_hedges.PutModel", wraps=PutModel) as build, redirect_stdout(output):
             compare_hedges("VTI", bars, sessions=2, width=0.05)
         self.assertEqual(build.call_count, 2)
         for call, cutoff in zip(build.call_args_list, (6, 9)):

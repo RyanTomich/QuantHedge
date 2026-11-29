@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from contract_terms_and_assumptions import SHORT_UNITS, START_LEVEL, Contract
+from .constants import SHORT_UNITS, START_LEVEL, Contract
 
 
 @dataclass(frozen=True)
