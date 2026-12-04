@@ -17,7 +17,19 @@ Supply one row per trading day, oldest first, with positive split-adjusted close
 
 Each rolling window starts at a reference level of 100 and spans 251 trading intervals by default. All strategies see the same windows. The summary gives each window equal weight and uses population variance. Its objective and required premium describe the supplied paths. Historical returns can include a market risk premium, so a project pricing estimate requires paths with the stipulated expected total return.
 
-## Save a benchmark run
+## Run a forward simulation
+
+From the same environment, run all seven hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
+
+```sh
+python -m benchmark.simulate_hedges VTI data/vti.csv
+```
+
+Each path starts at 100 on November 19, 2026 and ends at the November 19, 2027 close. The simulation uses geometric Brownian motion with constant volatility estimated from five years of daily total returns through the trade date. The annual distribution yield is the previous twelve months' distributions divided by the trade-date close. Across each interval, the model pays a fraction of the new close as cash so the fund's expected total return earns the stipulated 3.71% rate. Price movements, distributions, and account interest use actual calendar days divided by 365. The 251 intervals follow the [NYSE session calendar](https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/default.aspx).
+
+All hedges see the same closes and use the existing daily put model for hedge targets and holder exercise. Under `runs/simulation/`, each run saves `strategy_comparison.csv` ranked by lowest objective L. Compare mean fees, discounted P&L, its standard deviation, and mean P&L in the worst 5% of paths to see what each hedge costs and protects. The required premium equals the paid premium plus L. Match strategies by `path_id` in `path_outcomes.csv` to inspect a particular outcome. The snapshot records the seed, calibration inputs, data fingerprint, and code.
+
+## Save a historical benchmark run
 
 Every successful benchmark saves a timestamped folder under `runs/` and prints the path to `strategy_comparison.csv`. Open that CSV for the full-precision comparison table, with one row per selected strategy. The default title is the fund followed by “historical replay”. To name an experiment, pass `--title`.
 

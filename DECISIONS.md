@@ -1,6 +1,12 @@
 # Decisions
 
-Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, and `benchmark/backtest_hedges.py` reports historical hedge results.
+Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, `benchmark/backtest_hedges.py` reports historical hedge results, and `benchmark/simulate_hedges.py` reports single-fund Monte Carlo results.
+
+## December 4, 2026 — Seven-strategy forward simulation
+
+Used geometric Brownian motion with five-year trailing volatility and a constant distribution yield. Setting expected total return to the cash rate implements the contract's no-risk-premium assumption. Actual calendar gaps determine price variance, expected growth, distributions, and cash interest. Kept the existing equal-session put model for the holder and hedge policies so each strategy faces the same exercise decisions in both benchmarks.
+
+Ran `python -m benchmark.simulate_hedges VTI data/vti.csv --paths 10000 --seed 42`. In `strategy_comparison.csv`, the weekly minimum-variance band had the lowest L (−$1.628) with mean fees of $0.357 and a required premium of $1.572. The daily minimum-variance band cost $0.441 on average and reduced the average loss in the worst 5% of paths from $0.468 to $0.162. These estimates describe the constant-volatility model.
 
 ## November 29, 2026 — Smaller fixed short and weekly minimum-variance reviews
 

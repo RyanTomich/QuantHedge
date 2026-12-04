@@ -26,7 +26,7 @@ SNAPSHOT_FILES = (
 )
 
 
-def summarize(results, premium):
+def summarize(results, premium, *, required_premium_column="historical_required_premium_usd"):
     pnl = sorted(r.pnl for r in results)
     variance = pvariance(pnl)
     average = mean(pnl)
@@ -37,7 +37,7 @@ def summarize(results, premium):
         "sd_discounted_pnl_usd": variance ** 0.5,
         "objective_L_usd": loss,
         "premium_usd": premium,
-        "historical_required_premium_usd": premium + loss,
+        required_premium_column: premium + loss,
         "loss_frequency_pct": 100 * sum(w < 0 for w in pnl) / len(pnl),
         "p05_pnl_usd": float(np.percentile(pnl, 5)),
         "worst_5pct_mean_pnl_usd": mean(pnl[:ceil(len(pnl) / 20)]),
@@ -54,11 +54,11 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def run_destination(title, started):
+def run_destination(title, started, *, subdirectory=""):
     slug = re.sub(r"[^\w]+", "-", title.lower()).strip("-")[:48].rstrip("-")
     if not slug:
         raise ValueError("run title must contain a letter, digit, or underscore")
-    return PROJECT / "runs" / f"{started:%Y-%m-%dT%H%M%S.%fZ}_{slug}"
+    return PROJECT / "runs" / subdirectory / f"{started:%Y-%m-%dT%H%M%S.%fZ}_{slug}"
 
 
 def snapshot_sources(files=SNAPSHOT_FILES):
@@ -79,7 +79,7 @@ def stage_input(source_csv, data):
 @contextmanager
 def publish_run(destination, sources, settings):
     """Publish the snapshot and all caller-provided outputs together."""
-    destination.parent.mkdir(exist_ok=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent, prefix=".pending-") as temporary:
         run = Path(temporary) / "run"
         snapshot = run / "snapshot"
