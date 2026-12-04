@@ -1,2 +1,1 @@
-matplotlib>=3.7,<4
 numpy>=1.23

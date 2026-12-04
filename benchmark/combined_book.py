@@ -13,7 +13,6 @@ import numpy as np
 
 from src.constants import CONTRACTS, EIGHTH_SHORT_UNITS, RISK_AVERSION, SESSIONS, SHORT_UNITS, WEEKLY_REVIEW_SESSIONS
 from .backtest_hedges import DEFAULT_BAND_WIDTH, STRATEGIES, Result, compare_hedges, load_bars
-from .book_plots import save_book_plots
 from .runs import (
     SNAPSHOT_FILES, publish_run, run_destination, snapshot_sources, stage_input, summarize, write_csv,
 )
@@ -138,7 +137,7 @@ def save_book(args):
     destination = run_destination(args.title, started)
     config_bytes = args.config.read_bytes()
     hedges = read_hedges(config_bytes)
-    sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/combined_book.py", "benchmark/book_plots.py"))
+    sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/combined_book.py"))
     histories, inputs = {}, {}
     with TemporaryDirectory() as temporary:
         for fund in CONTRACTS:
@@ -179,7 +178,6 @@ def save_book(args):
         (run / "book.json").write_bytes(config_bytes)
         write_csv(run / "book_summary.csv", summary.values())
         write_csv(run / "book_outcomes.csv", outcome_rows(books, strategies, premium))
-        save_book_plots(run, books, hedges, args.sessions, standalone, adjustments, required, premium)
     return destination
 
 

@@ -5,7 +5,6 @@ import platform
 import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from importlib.metadata import version
 from math import ceil
 from pathlib import Path
 from statistics import mean, pvariance
@@ -14,14 +13,12 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from src.constants import CONTRACTS, EIGHTH_SHORT_UNITS, RISK_AVERSION, SHORT_UNITS, WEEKLY_REVIEW_SESSIONS
-from .plots import save_plots
 
 
 PROJECT = Path(__file__).resolve().parents[1]
 SNAPSHOT_FILES = (
     "benchmark/backtest_hedges.py",
     "benchmark/runs.py",
-    "benchmark/plots.py",
     "benchmark/requirements.txt",
     "src/pricing.py",
     "src/hedg_strategies.py",
@@ -93,7 +90,6 @@ def publish_run(destination, sources, settings):
         metadata = {
             **settings,
             "python_version": platform.python_version(),
-            "matplotlib_version": version("matplotlib"),
             "numpy_version": np.__version__,
         }
         (snapshot / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -121,14 +117,6 @@ def save_run(args, replay):
         "base_band_half_width_units": args.band_width, "fixed_short_units": SHORT_UNITS,
         "fixed_eighth_short_units": EIGHTH_SHORT_UNITS, "weekly_review_sessions": WEEKLY_REVIEW_SESSIONS,
     }
-    subtitle = (f"Historical replay  ·  {args.sessions} sessions  ·  {len(windows):,} windows per strategy"
-                f"  ·  Starts {windows[0].start_date} to {windows[-1].start_date}\n"
-                f"Exercise: {context['exercise_rule']}")
-    if any(name.endswith("_band") for name in outcomes):
-        subtitle += f"  ·  Base half-width {args.band_width:g} units"
-    if "fixed_short" in outcomes:
-        subtitle += f"  ·  Fixed short {SHORT_UNITS:g} units"
-
     summary = {name: summarize(results, premium) for name, results in outcomes.items()}
 
     settings = {
@@ -147,5 +135,4 @@ def save_run(args, replay):
              "premium_excluded_pnl_usd": r.pnl - premium}
             for name, results in outcomes.items() for r in results
         ))
-        save_plots(run, args.fund, subtitle, outcomes, summary, premium)
     return destination

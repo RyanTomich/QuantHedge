@@ -29,8 +29,8 @@ class CombinedBookTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         project = Path(__file__).resolve().parents[1]
-        for package in ("src", "benchmark"):
-            copytree(project / package, self.root / package, ignore=ignore_patterns("__pycache__"))
+        for package in ("src", "benchmark", "report"):
+            copytree(project / package, self.root / package, ignore=ignore_patterns("__pycache__", "*.png"))
         self.data = self.root / "data"
         self.data.mkdir()
         dates = ["2020-01-02", "2020-01-03", "2020-01-06", "2020-12-31",
@@ -62,9 +62,12 @@ class CombinedBookTests(unittest.TestCase):
         self.assertEqual(result.stdout, f"Saved comparison to {run / 'book_summary.csv'}\n")
         plots = {"pnl_distribution.png", "premium_waterfall.png", "book_by_start_date.png"}
         self.assertEqual({p.name for p in run.iterdir()},
-                         plots | {"snapshot", "book.json", "book_outcomes.csv", "book_summary.csv"})
+                         {"snapshot", "book.json", "book_outcomes.csv", "book_summary.csv"})
+        subprocess.run([sys.executable, "-m", "report.figures", run], cwd=self.root, check=True,
+                       capture_output=True)
         for name in plots:
-            self.assertTrue((run / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            figure = self.root / "report/figures" / f"{run.name}__{name}"
+            self.assertTrue(figure.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertEqual((run / "book.json").read_bytes(), self.config.read_bytes())
         metadata = json.loads((run / "snapshot/run.json").read_text())
         self.assertEqual(metadata["hedges"]["XLK"]["band_width"], 0.05)

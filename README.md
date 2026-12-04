@@ -1,6 +1,6 @@
 # QuantHedge
 
-A Python backtest for a bank hedging one short put. The historical replay uses the standard library. Its reports use Matplotlib and NumPy.
+A Python backtest for a bank hedging one short put. Backtests use NumPy. Figure generation also uses Matplotlib.
 
 ## Run a historical backtest
 
@@ -25,13 +25,28 @@ Every successful benchmark saves a timestamped folder under `runs/` and prints t
 python3 -m benchmark.backtest_hedges VTI data/vti.csv --title "VTI baseline"
 ```
 
-`runs/` is a local archive ignored by Git. Project code, tests, and documentation must work from a fresh checkout without reading, importing, or linking to any archived run. Each folder contains the following standalone research outputs.
+`runs/` is a local archive ignored by Git. Each folder contains the following standalone research outputs.
 
 - `strategy_comparison.csv` gives each strategy's fees, mean and standard deviation of discounted P&L (W), objective L, paid and historical required premiums, loss frequency, fifth percentile of W, and mean W of the worst 5% of windows. L is −mean(W) + 0.1 × variance(W), and the historical required premium is the paid premium plus L. The percentile uses linear interpolation. The tail mean takes the lowest 5% of observations, rounding the count up.
 - `window_outcomes.csv` gives the contract start and settlement dates, exit reason, fees, W, and premium-excluded P&L (X = W − P) for each strategy and window. Both CSVs include the fund, horizon, sample dates, exercise rule, and strategy settings. Monetary columns are in dollars per contract.
-- `objective_by_strategy.png` shows one bar per selected strategy for the historical objective L. Lower values are better.
-- `risk_vs_pnl.png` compares mean W, its standard deviation, and mean fees. `pnl_distribution.png` shows the full empirical distribution and lower tail. `pnl_by_start_date.png` shows X on matched start dates and differences from unhedged when selected alongside another strategy. `outcomes_by_exit.png` compares fees and W by knock-out, early exercise, and expiry.
-- `snapshot/` holds the calculation and reporting code and its dependency requirements. Its `run.json` records the selected strategies, settings, annual calibration dates and values, start time, Python and plotting library versions, and input CSV path and SHA-256 checksum.
+- `snapshot/` holds the calculation code and dependency requirements. Its `run.json` records the settings, annual calibrations, start time, Python and NumPy versions, and input CSV path and SHA-256 checksum.
+
+## Generate report figures
+
+From the repository root, pass one or more completed historical run directories to the renderer. To render every local historical run, use the timestamp prefix.
+
+```sh
+python -m pip install -r report/figures/requirements.txt
+python -m report.figures runs/20*/
+```
+
+The renderer reads saved CSVs and, for combined books, `snapshot/run.json`. It writes PNGs directly to `report/figures/` as `<run-directory>__<figure-name>.png`. Rendering the same run refreshes its figures.
+
+A single-fund run produces five figures covering objective L, risk versus mean P&L, the P&L distribution and lower tail, premium-excluded P&L by start date, and outcomes by exit reason. A combined-book run produces three figures covering the P&L distribution, premium waterfall, and worst-window attribution.
+
+The shared Matplotlib defaults live in `report/figures/style.py`. The objective chart uses a 3.5-inch column. Multi-panel charts and charts with long legends use the 7.16-inch full text width. Include each PNG at `width=\linewidth` in the corresponding LaTeX `figure` or `figure*` environment. Put the fund, sample period, and relevant run settings in the caption. For the objective chart, specify that lower values are better.
+
+New plots should use `save_figures` with a drawing function, a width constant, a height in inches, and the drawing arguments. It applies the same 8-point ticks and legends, 9-point axis labels, and white background, then exports a 600-dpi PNG. Use the shared strategy colors and line patterns across comparisons.
 
 ## Choose strategies
 
@@ -62,7 +77,7 @@ Use `benchmark/example_book.json` as a starting point for your selections. Each 
 
 Each fund uses its full available calibration history. The book pairs eligible contracts by start date on a common trading calendar. Each leg can settle on its own date. For each matched window, the book sums the three fees and the three discounted P&Ls. The historical required premium is the $12.67 received plus the book objective. The cushion is the amount received less that required premium. The project's forward pricing decision requires a separate evaluation under its stipulated expected returns.
 
-The command prints the path to `book_summary.csv`, which compares both books in dollars per three-contract book. `book_outcomes.csv` gives every matched start, each leg's hedge, P&L, fees, settlement date and exit reason, and the book totals. Three figures show the P&L distribution and lower tail, the pairwise covariance adjustments from standalone premiums to book premium, and outcomes by start date with leg contributions for the worst chosen window. Each run saves the exact input config as `book.json` and the effective settings, data fingerprints, per-fund calibrations, and source in `snapshot/`.
+The command prints the path to `book_summary.csv`, which compares both books in dollars per three-contract book. `book_outcomes.csv` gives every matched start, each leg's hedge, P&L, fees, settlement date and exit reason, and the book totals. Each run saves the exact input config as `book.json` and the effective settings, data fingerprints, per-fund calibrations, and source in `snapshot/`.
 
 ## Download the project data
 

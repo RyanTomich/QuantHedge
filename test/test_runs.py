@@ -17,8 +17,8 @@ class BenchmarkRunTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         project = Path(__file__).resolve().parents[1]
-        for package in ("src", "benchmark"):
-            copytree(project / package, self.root / package, ignore=ignore_patterns("__pycache__"))
+        for package in ("src", "benchmark", "report"):
+            copytree(project / package, self.root / package, ignore=ignore_patterns("__pycache__", "*.png"))
         self.runs = self.root / "runs"
         self.history = self.root / "prices.csv"
         with self.history.open("w", newline="") as source:
@@ -49,15 +49,19 @@ class BenchmarkRunTests(unittest.TestCase):
         self.assertRegex(first.name, r"^\d{4}-\d{2}-\d{2}T\d{6}\.\d{6}Z_same-title$")
         plots = {"objective_by_strategy.png", "risk_vs_pnl.png", "pnl_distribution.png",
                  "pnl_by_start_date.png", "outcomes_by_exit.png"}
-        artifacts = plots | {"snapshot", "strategy_comparison.csv", "window_outcomes.csv"}
+        artifacts = {"snapshot", "strategy_comparison.csv", "window_outcomes.csv"}
         for run, command in ((first, saved), (untitled, plain)):
             self.assertEqual(command.stdout, f"Saved comparison to {run / 'strategy_comparison.csv'}\n")
             self.assertEqual({p.name for p in run.iterdir()}, artifacts)
+        subprocess.run([sys.executable, "-m", "report.figures", first, untitled], cwd=self.root, check=True,
+                       capture_output=True)
+        for run in (first, untitled):
             for name in plots:
-                self.assertTrue((run / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+                figure = self.root / "report/figures" / f"{run.name}__{name}"
+                self.assertTrue(figure.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
         snapshot = first / "snapshot"
-        expected_sources = {"benchmark/backtest_hedges.py", "benchmark/runs.py", "benchmark/plots.py",
+        expected_sources = {"benchmark/backtest_hedges.py", "benchmark/runs.py",
                             "benchmark/requirements.txt", "src/pricing.py",
                             "src/hedg_strategies.py", "src/constants.py"}
         files = {p.relative_to(snapshot).as_posix() for p in snapshot.rglob("*") if p.is_file()}
@@ -124,8 +128,9 @@ class BenchmarkRunTests(unittest.TestCase):
                                 + "2020-01-02,100\n2020-01-03,100\n2020-01-06,100\n")
         self.run_cli("--strategies", "unhedged")
         run, = self.runs.iterdir()
-        self.assertEqual(len(list(run.glob("*.png"))), 5)
-        self.assertTrue((run / "objective_by_strategy.png").is_file())
+        subprocess.run([sys.executable, "-m", "report.figures", run], cwd=self.root, check=True,
+                       capture_output=True)
+        self.assertEqual(len(list((self.root / "report/figures").glob("*.png"))), 5)
         with (run / "strategy_comparison.csv").open() as source:
             row, = csv.DictReader(source)
         self.assertEqual(row["windows_per_strategy"], "1")

@@ -2,24 +2,25 @@
 
 from datetime import timedelta
 from statistics import mean
+from textwrap import fill
 
 import numpy as np
 from matplotlib import dates
-from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
-from .backtest_hedges import STRATEGIES
+from .style import COLUMN, FULL_WIDTH, line_style, save_figures, strategy_colors
 
 
 def objective_by_strategy(fig, summary, colors):
     ax = fig.subplots()
-    bars = ax.bar([name.replace("_", " ") for name in summary],
+    bars = ax.barh([fill(name.replace("_", " "), width=17) for name in summary],
                   [metrics["objective_L_usd"] for metrics in summary.values()],
-                  color=[colors[name] for name in summary], width=0.65)
+                  color=[colors[name] for name in summary], height=0.65)
     ax.bar_label(bars, fmt="%.3f", padding=4)
-    ax.axhline(0, color="0.35", linewidth=0.9)
-    ax.set_ylabel("Objective L ($ per contract) · lower is better")
-    ax.margins(y=0.15)
+    ax.invert_yaxis()
+    ax.axvline(0, color="0.35", linewidth=0.7)
+    ax.set_xlabel("Objective $L$ (USD per contract)")
+    ax.margins(x=0.35)
 
 
 def risk_vs_pnl(fig, summary, colors):
@@ -27,14 +28,15 @@ def risk_vs_pnl(fig, summary, colors):
     for i, (name, metrics) in enumerate(summary.items()):
         # Smaller concentric rings stay visible when strategies have identical results.
         ax.scatter(metrics["sd_discounted_pnl_usd"], metrics["mean_discounted_pnl_usd"],
-                   s=40 + 35 * (len(summary) - i), facecolors="none", linewidths=2,
+                   s=(5 + 2.2 * (len(summary) - i)) ** 2, facecolors="none", linewidths=1,
                    edgecolors=colors[name], label=f"{name.replace('_', ' ')}   ${metrics['mean_fees_usd']:.2f}")
     ax.set(xlabel="Standard deviation of discounted P&L ($ per contract)",
            ylabel="Mean discounted P&L ($ per contract)")
+    ax.margins(x=0.09, y=0.09)
     ax.legend(title="Strategy and mean fees per contract", loc="upper left", bbox_to_anchor=(1, 1))
 
 
-def pnl_distribution(fig, outcomes, colors, unit="contract", reference=None):
+def pnl_distribution(fig, outcomes, colors, unit="contract"):
     full, tail = fig.subplots(1, 2)
     values = {name: np.sort([r.pnl for r in results]) for name, results in outcomes.items()}
     low = min(xs[0] for xs in values.values())
@@ -47,7 +49,7 @@ def pnl_distribution(fig, outcomes, colors, unit="contract", reference=None):
         y = np.r_[0, np.arange(1, len(xs) + 1) / len(xs), 1]
         for ax in (full, tail):
             ax.step(x, y, where="post", color=colors[name], label=name.replace("_", " "),
-                    linestyle="--" if name == reference else "-")
+                    linestyle=line_style(colors[name]))
     cutoff = max(np.percentile(xs, 5) for xs in values.values())
     tail_pad = max(cutoff - low, 0.1) * 0.05
     full.set(title="All windows", xlim=(left, right), ylim=(-0.01, 1.01))
@@ -72,14 +74,14 @@ def pnl_by_start_date(fig, outcomes, colors, premium):
         if i:
             ax.sharey(axes[0])
         x = np.array([r.pnl - premium for r in results])
-        style = dict(color=colors[name], linewidth=1, marker="." if len(x) < 30 else None)
+        style = dict(color=colors[name], linestyle=line_style(colors[name]), marker="." if len(x) < 30 else None)
         ax.plot(starts, x, **style)
-        ax.set_title(name.replace("_", " "), loc="left", color=colors[name], fontsize=10)
+        ax.set_title(name.replace("_", " "), loc="left")
         ax.set_ylabel("X ($)")
         if paired and name != "unhedged":
             axes[-1].plot(starts, x - baseline, label=name.replace("_", " "), **style)
     if paired:
-        axes[-1].set_title("Difference from unhedged on the same start date", loc="left", fontsize=10)
+        axes[-1].set_title("Difference from unhedged on the same start date", loc="left")
         axes[-1].set_ylabel("ΔX ($)")
         handles, labels = axes[-1].get_legend_handles_labels()
         fig.legend(handles, labels, loc="outside lower center", ncols=3)
@@ -115,29 +117,14 @@ def outcomes_by_exit(fig, outcomes, colors):
     fig.legend(handles, labels, loc="outside lower center", ncols=3)
 
 
-def save_plots(directory, fund, subtitle, outcomes, summary, premium):
-    colors = {name: f"C{i % 10}" for i, name in enumerate(STRATEGIES)}
+def save_plots(run_name, outcomes, summary, premium):
+    colors = strategy_colors(summary)
+    panels = len(outcomes) + int("unhedged" in outcomes and len(outcomes) > 1)
     figures = (
-        (objective_by_strategy, "Objective L by hedge strategy", 5.4, (summary, colors)),
-        (risk_vs_pnl, "Average P&L and residual risk by hedge strategy", 5.4, (summary, colors)),
-        (pnl_distribution, "Distribution of discounted P&L by hedge strategy", 5.6, (outcomes, colors)),
-        (pnl_by_start_date, "Premium-excluded P&L by contract start date",
-         3 + 1.45 * (len(outcomes) + int("unhedged" in outcomes and len(outcomes) > 1)),
-         (outcomes, colors, premium)),
-        (outcomes_by_exit, "P&L and trading fees by contract exit", 7, (outcomes, colors)),
+        (objective_by_strategy, COLUMN, 1.0 + 0.34 * len(summary), (summary, colors)),
+        (risk_vs_pnl, FULL_WIDTH, 2.7, (summary, colors)),
+        (pnl_distribution, FULL_WIDTH, 3.0, (outcomes, colors)),
+        (pnl_by_start_date, FULL_WIDTH, 0.95 + 0.92 * panels, (outcomes, colors, premium)),
+        (outcomes_by_exit, FULL_WIDTH, 3.8, (outcomes, colors)),
     )
-    save_figures(directory, fund, subtitle, figures)
-
-
-def save_figures(directory, label, subtitle, figures):
-    for draw, title, height, args in figures:
-        fig = Figure(figsize=(11, height), layout="constrained")
-        fig.get_layout_engine().set(rect=(0.01, 0.01, 0.98, 0.98 - 1 / height))
-        fig.text(0.055, 1 - 0.18 / height, f"{label} — {title}", va="top", fontsize=16, weight="bold")
-        fig.text(0.055, 1 - 0.51 / height, subtitle, va="top", fontsize=10, color="0.28")
-        draw(fig, *args)
-        for ax in fig.axes:
-            ax.spines[["top", "right"]].set_visible(False)
-            ax.set_axisbelow(True)
-            ax.grid(axis="y", alpha=0.2)
-        fig.savefig(directory / f"{draw.__name__}.png", dpi=140)
+    save_figures(run_name, figures)
