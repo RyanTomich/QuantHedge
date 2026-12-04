@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from src.constants import CONTRACTS, RISK_AVERSION, SHORT_UNITS
+from src.constants import CONTRACTS, EIGHTH_SHORT_UNITS, RISK_AVERSION, SHORT_UNITS, WEEKLY_REVIEW_SESSIONS
 from .plots import save_plots
 
 
@@ -119,6 +119,7 @@ def save_run(args, replay):
         "first_start_date": windows[0].start_date, "last_start_date": windows[-1].start_date,
         "windows_per_strategy": len(windows), "exercise_rule": "positive payoff >= modeled continuation",
         "base_band_half_width_units": args.band_width, "fixed_short_units": SHORT_UNITS,
+        "fixed_eighth_short_units": EIGHTH_SHORT_UNITS, "weekly_review_sessions": WEEKLY_REVIEW_SESSIONS,
     }
     subtitle = (f"Historical replay  ·  {args.sessions} sessions  ·  {len(windows):,} windows per strategy"
                 f"  ·  Starts {windows[0].start_date} to {windows[-1].start_date}\n"

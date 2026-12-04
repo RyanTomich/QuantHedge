@@ -4,16 +4,13 @@ from math import exp, log, sqrt
 from statistics import stdev
 from unittest.mock import Mock, patch
 
-from benchmark.backtest_hedges import Bar, backtest, calibration, compare_hedges
+from benchmark.backtest_hedges import STRATEGIES, Bar, backtest, calibration, compare_hedges
 from src.constants import CONTRACTS, TRADING_FEE, Contract
 from src.hedg_strategies import (
     State,
     adaptive_delta_band,
     band_position,
-    delta_band,
     fixed_short,
-    minimum_variance_band,
-    unhedged,
 )
 from src.pricing import PROBABILITIES, PutModel
 
@@ -33,6 +30,19 @@ class HedgeTests(unittest.TestCase):
         # Three quarters of the horizon and three quarters of the way to the barrier.
         self.assertAlmostEqual(adaptive_delta_band(late, 0, model=model, width=0.1), -0.25)
         self.assertEqual(adaptive_delta_band(late, 0, model=model, width=0), -0.5)
+
+    def test_weekly_band_reviews_at_inception_and_every_fifth_session(self):
+        model = Mock()
+        model.minimum_variance.side_effect = [-0.50, -0.85, -0.77]
+        policy = STRATEGIES["weekly_minimum_variance_band"](model, 0.05)
+        position = 0.0
+        for day, expected in enumerate([-0.45] * 5 + [-0.80] * 6):
+            state = State(date(2020, 1, 1) + timedelta(days=day), (100,) * (day + 1),
+                          12 - day, CONTRACTS["VTI"])
+            position = policy(state, position)
+            self.assertAlmostEqual(position, expected)
+        self.assertEqual([call.args for call in model.minimum_variance.call_args_list],
+                         [(12, 100), (7, 100), (2, 100)])
 
     def test_one_day_minimum_variance_slope(self):
         # Total next values are 90, 100 and 110; 1% of each ex-distribution close is cash.
@@ -66,26 +76,26 @@ class HedgeTests(unittest.TestCase):
         ]
         for prices, end, reason in cases:
             bars = [Bar(date(2020, 1, 1) + timedelta(days=i), p) for i, p in enumerate(prices)]
-            for policy in (unhedged, fixed_short, delta_band, minimum_variance_band, adaptive_delta_band):
-                with self.subTest(policy=policy.__name__, reason=reason):
+            for name, build in STRATEGIES.items():
+                with self.subTest(policy=name, reason=reason):
+                    policy = build(model, 0.05)
                     holdings = [0.0]
 
                     def record(state, position):
-                        if policy in (unhedged, fixed_short):
-                            target = policy(state, position)
-                        else:
-                            target = policy(state, position, model=model, width=0.05)
+                        target = policy(state, position)
                         holdings.append(target)
                         return target
 
                     result = backtest(bars, contract, record, exercise=model.exercise)
                     self.assertEqual((result.end_date, result.reason), (bars[end].date, reason))
                     self.assertEqual(len(holdings), end + 1)
+                    if name == "fixed_eighth_short":
+                        self.assertEqual(holdings[1:], [-0.125] * end)
                     holdings.append(0.0)
                     trades = [abs(after - before) for before, after in zip(holdings, holdings[1:])]
                     expected = TRADING_FEE * sum(size * price for size, price in zip(trades, prices))
                     self.assertAlmostEqual(result.fees, expected)
-                    if policy is not unhedged:
+                    if name != "unhedged":
                         self.assertGreater(result.fees, 0)
 
     def test_calibration_uses_trailing_total_returns_and_distributions(self):

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from .constants import SHORT_UNITS, START_LEVEL, Contract
+from .constants import EIGHTH_SHORT_UNITS, SHORT_UNITS, START_LEVEL, WEEKLY_REVIEW_SESSIONS, Contract
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,10 @@ def unhedged(state: State, position: float) -> float:
 
 def fixed_short(state: State, position: float) -> float:
     return -SHORT_UNITS
+
+
+def fixed_eighth_short(state: State, position: float) -> float:
+    return -EIGHTH_SHORT_UNITS
 
 
 def hold_to_expiry(state: State) -> bool:
@@ -38,6 +42,13 @@ def delta_band(state, position, *, model, width):
 def minimum_variance_band(state, position, *, model, width):
     target = model.minimum_variance(state.sessions_left, state.levels[-1])
     return band_position(position, target, width)
+
+
+def weekly_minimum_variance_band(state, position, *, model, width):
+    elapsed = len(state.levels) - 1
+    if elapsed % WEEKLY_REVIEW_SESSIONS == 0:
+        return minimum_variance_band(state, position, model=model, width=width)
+    return position
 
 
 def adaptive_delta_band(state, position, *, model, width):

@@ -19,10 +19,12 @@ from src.hedg_strategies import (
     State,
     adaptive_delta_band,
     delta_band,
+    fixed_eighth_short,
     fixed_short,
     hold_to_expiry,
     minimum_variance_band,
     unhedged,
+    weekly_minimum_variance_band,
 )
 from src.pricing import PutModel, SESSIONS_PER_YEAR
 
@@ -35,6 +37,8 @@ STRATEGIES = {
     "delta_band": lambda model, width: partial(delta_band, model=model, width=width),
     "minimum_variance_band": lambda model, width: partial(minimum_variance_band, model=model, width=width),
     "adaptive_delta_band": lambda model, width: partial(adaptive_delta_band, model=model, width=width),
+    "fixed_eighth_short": lambda model, width: fixed_eighth_short,
+    "weekly_minimum_variance_band": lambda model, width: partial(weekly_minimum_variance_band, model=model, width=width),
 }
 
 

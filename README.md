@@ -35,16 +35,16 @@ python3 -m benchmark.backtest_hedges VTI data/vti.csv --title "VTI baseline"
 
 ## Choose strategies
 
-Omit `--strategies` to run `unhedged`, `fixed_short`, `delta_band`, `minimum_variance_band`, and `adaptive_delta_band` in that order. To choose a single hedge or a subset, pass space-separated names in the order you want the results.
+Omit `--strategies` to run all seven policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four band policies are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
 
 ```sh
-python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short
+python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short fixed_eighth_short
 python3 -m benchmark.backtest_hedges VTI data/vti.csv \
-  --strategies minimum_variance_band delta_band --title "VTI band comparison"
+  --strategies minimum_variance_band weekly_minimum_variance_band --title "VTI band comparison"
 python3 -m unittest -v
 ```
 
-Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selection uses the same calibrated windows and holder rule, including a single cash-only or fixed-short hedge. Each band keeps the current holding inside its bounds and trades to the nearest edge outside. The `--band-width` half-width defaults to 0.05 reference units. A zero width rebalances to the target daily. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
+Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selection uses the same calibrated windows and holder rule. The weekly policy reviews the minimum-variance target at inception and every fifth trading session thereafter. The other bands review daily. On a review close, a band keeps a holding inside its bounds and trades to the nearest edge outside. The `--band-width` half-width defaults to 0.05 reference units. A zero width trades to the target on each review. Every policy liquidates on the settlement close. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
 
 The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point grid, three outcomes per session and 252 equal steps per year. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
 

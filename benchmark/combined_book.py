@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from src.constants import CONTRACTS, RISK_AVERSION, SESSIONS, SHORT_UNITS
+from src.constants import CONTRACTS, EIGHTH_SHORT_UNITS, RISK_AVERSION, SESSIONS, SHORT_UNITS, WEEKLY_REVIEW_SESSIONS
 from .backtest_hedges import DEFAULT_BAND_WIDTH, STRATEGIES, Result, compare_hedges, load_bars
 from .book_plots import save_book_plots
 from .runs import (
@@ -171,6 +171,7 @@ def save_book(args):
         "inputs": inputs, "calibrations_by_fund_and_year": calibrations, "paid_premium_usd": premium,
         "leg_premiums_usd": {fund: contract.premium for fund, contract in CONTRACTS.items()},
         "risk_aversion": RISK_AVERSION, "fixed_short_units": SHORT_UNITS,
+        "fixed_eighth_short_units": EIGHTH_SHORT_UNITS, "weekly_review_sessions": WEEKLY_REVIEW_SESSIONS,
         "exercise_rule": "positive payoff >= modeled continuation",
         "matched_standalone_required_premiums_usd": standalone, "pairwise_adjustments_usd": adjustments,
     }

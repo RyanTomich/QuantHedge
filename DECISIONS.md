@@ -2,6 +2,12 @@
 
 Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, and `benchmark/backtest_hedges.py` reports historical hedge results.
 
+## November 29, 2026 — Smaller fixed short and weekly minimum-variance reviews
+
+Ran `python -m benchmark.backtest_hedges VTI data/vti.csv` and repeated for GLD and XLK with all seven policies. Used the same 0.125-unit short and five-session review schedule on every fund. The weekly hedge kept the daily minimum-variance target and 0.05-unit half-width so the comparison isolated review frequency.
+
+Weekly reviews lowered historical L versus daily reviews by $0.231 on VTI, $0.071 on GLD and $0.315 on XLK. The 0.125-unit short halved fees versus 0.25 units on all three funds and improved L, with larger losses in the worst 5% of windows. Cash had the lowest historical L for every fund. Among active hedges, the smaller short had the lowest L for VTI and XLK, and weekly reviews had the lowest L for GLD.
+
 ## November 27, 2026 — Four hedge policies on matched historical windows
 
 Run `python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies unhedged delta_band minimum_variance_band adaptive_delta_band` and repeat with GLD and XLK. Kept 0.05 reference units as an untuned half-width. The fixed-band policies change the hedge target, and the adaptive policy changes the width around delta. The same year-end estimates and holder rule apply to all four. The default-width replay covered 4,752 VTI, 3,996 GLD, and 5,507 XLK windows. Cash only had the lowest historical required premium for each fund. Among the active hedges, the one-day minimum-variance target had the lowest historical required premium for all three. Pricing under the project's no-risk-premium assumption requires a separate evaluation.

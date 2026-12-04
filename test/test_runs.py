@@ -38,7 +38,8 @@ class BenchmarkRunTests(unittest.TestCase):
         return subprocess.run(command, cwd=self.root, check=check, capture_output=True, text=True)
 
     def test_cli_saves_independent_snapshots_and_results(self):
-        all_names = ["unhedged", "fixed_short", "delta_band", "minimum_variance_band", "adaptive_delta_band"]
+        all_names = ["unhedged", "fixed_short", "delta_band", "minimum_variance_band",
+                     "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band"]
         title = ["--title", "Same / title"]
         plain = self.run_cli()
         untitled, = self.runs.iterdir()
