@@ -5,7 +5,7 @@ from statistics import stdev
 from unittest.mock import Mock, patch
 
 from benchmark.backtest_hedges import STRATEGIES, Bar, backtest, calibration, compare_hedges
-from src.constants import CONTRACTS, TRADING_FEE, Contract
+from src.constants import CONTRACTS, RISK_AVERSION, TRADING_FEE, Contract
 from src.hedg_strategies import (
     State,
     adaptive_delta_band,
@@ -66,9 +66,61 @@ class HedgeTests(unittest.TestCase):
         expected = -exp(-0.04 / 252) * PROBABILITIES[0] * model.price_factors[0]
         self.assertAlmostEqual(model.delta(1, 111.99), expected)
 
+    def test_dp_matches_two_session_tree(self):
+        # The first close is 87.5 (exercise), 100 (continue), or 112.5 (knock-out).
+        contract = Contract(110, 3, strike=100)
+        growth = 1.001
+        rate = 252 * log(growth)
+        model = PutModel(contract, 2, 0.125 * growth * sqrt(252 / 3), rate, rate)
+        policy = STRATEGIES["dp_hedge"](model, 0.05)
+        holdings = [-i / 8 for i in range(9)]
+        branches = (0.875, 1, 1.125)
+
+        def risk(day, level, holding, liabilities):
+            errors = [(holding * growth * (level * factor - level) - owed) / growth**day
+                      for factor, owed in zip(branches, liabilities)]
+            avg = sum(p * e for p, e in zip(PROBABILITIES, errors))
+            return RISK_AVERSION / 2 * sum(p * (e - avg)**2 for p, e in zip(PROBABILITIES, errors))
+
+        payoff = (12.5, 0, 0)
+        live_put = sum(p * y for p, y in zip(PROBABILITIES, payoff)) / growth
+        scores = []
+        for opening in holdings:
+            first_fee = TRADING_FEE * 100 * abs(opening)
+            first_risk = risk(1, 100, opening, (12.5, live_put, 0))
+            # Two branches must liquidate at their actual close. Enumerate every
+            # second trade on the surviving branch, including its eventual exit.
+            forced = (87.5 + 112.5) / 6 * TRADING_FEE * abs(opening) / growth
+            live_costs = []
+            for second in holdings:
+                trade = TRADING_FEE * 100 * abs(second - opening) / growth
+                exit_fee = TRADING_FEE * 100 * abs(second) / growth**2
+                live_costs.append(trade + risk(2, 100, second, payoff) + exit_fee)
+            scores.append(first_fee + first_risk + forced + 2 / 3 * min(live_costs))
+
+        state = State(date(2026, 1, 2), (100,), 2, contract)
+        self.assertEqual(policy(state, 0), holdings[scores.index(min(scores))])
+        for holding, expected, cost in zip(holdings, scores, policy.action_costs[0, model.grid.index(100)]):
+            self.assertAlmostEqual(TRADING_FEE * 100 * abs(holding) + cost, expected)
+
+    def test_dp_closeout_can_make_holding_cash_optimal(self):
+        contract = Contract(112, 3, strike=100)
+        state = State(date(2026, 1, 2), (100,), 1, contract)
+        model = PutModel(contract, 1, 0.05 * sqrt(252 / 3), 0, 0)
+        policy = STRATEGIES["dp_hedge"](model, 0.05)
+        # At 95, 100, 105 the expected closing fee equals the opening fee.
+        # From cash, omitting closeout would therefore leave just action_costs.
+        self.assertEqual(policy.holdings[policy.action_costs[0, model.grid.index(100)].argmin()], -0.25)
+        self.assertEqual(policy(state, 0), 0)
+
+        flat = PutModel(contract, 3, 0, 0, 0)
+        bars = [Bar(state.date + timedelta(days=i), 100) for i in range(4)]
+        result = backtest(bars, contract, STRATEGIES["dp_hedge"](flat, 0.05), exercise=flat.exercise)
+        self.assertEqual(result.fees, 0)
+
     def test_all_policies_stop_and_liquidate_once(self):
         contract = Contract(112, 3.2, strike=100)
-        model = PutModel(contract, 3, 0.30, 0.02, 0.05)
+        model = PutModel(contract, 3, 0.55, 0.02, 0.05)
         cases = [
             ([100, 60, 80, 90], 1, "exercise"),
             ([100, 112, 90, 90], 1, "knock-out"),

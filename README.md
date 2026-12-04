@@ -19,7 +19,7 @@ Each rolling window starts at a reference level of 100 and spans 251 trading int
 
 ## Run a forward simulation
 
-From the same environment, run all seven hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
+From the same environment, run all eight hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
 
 ```sh
 python -m benchmark.simulate_hedges VTI data/vti.csv
@@ -62,7 +62,7 @@ New plots should use `save_figures` with a drawing function, a width constant, a
 
 ## Choose strategies
 
-Omit `--strategies` to run all seven policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four band policies are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
+Omit `--strategies` to run all eight policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four band policies are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
 
 ```sh
 python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short fixed_eighth_short
@@ -72,6 +72,8 @@ python3 -m unittest -v
 ```
 
 Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selection uses the same calibrated windows and holder rule. The weekly policy reviews the minimum-variance target at inception and every fifth trading session thereafter. The other bands review daily. On a review close, a band keeps a holding inside its bounds and trades to the nearest edge outside. The `--band-width` half-width defaults to 0.05 reference units. A zero width trades to the target on each review. Every policy liquidates on the settlement close. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
+
+The dynamic programming hedge (`dp_hedge`) works backward from expiry on the same price grid. At each live close it chooses from nine positions, from zero to one unit short in steps of 0.125. It minimizes expected trading fees, including liquidation, plus the sum of one-session hedge-error variance penalties, with all cash flows discounted to inception. The backtest reports the strategy’s realized terminal mean–variance score alongside the other hedges.
 
 The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point grid, three outcomes per session and 252 equal steps per year. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
 

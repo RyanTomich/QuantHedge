@@ -2,6 +2,12 @@
 
 Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, `benchmark/backtest_hedges.py` reports historical hedge results, and `benchmark/simulate_hedges.py` reports single-fund Monte Carlo results.
 
+## December 4, 2026 — Full-horizon dynamic programming hedge
+
+Compared all eight strategies using the historical replay and forward simulation commands below for VTI, GLD and XLK. The DP chooses among nine holdings using discounted trading fees and one-session risk penalties. Both benchmarks score the resulting terminal P&L with the same mean–variance objective.
+
+Across 10,000 simulated paths per fund with seed 42, DP had the lowest L. It improved on the weekly minimum-variance hedge by $0.054 per VTI contract, $0.067 for GLD and $0.009 for XLK. The paired 95% Monte Carlo interval for the XLK improvement included zero. DP paid lower average fees and had a worse mean P&L in the worst 5% of paths than weekly on all three funds. Historically, DP ranked third on VTI, second on GLD and third on XLK. Cash ranked first on each fund.
+
 ## December 4, 2026 — Seven-strategy forward simulation
 
 Used geometric Brownian motion with five-year trailing volatility and a constant distribution yield. Setting expected total return to the cash rate implements the contract's no-risk-premium assumption. Actual calendar gaps determine price variance, expected growth, distributions, and cash interest. Kept the existing equal-session put model for the holder and hedge policies so each strategy faces the same exercise decisions in both benchmarks.

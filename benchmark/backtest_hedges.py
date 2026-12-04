@@ -16,6 +16,7 @@ from src.constants import (
     TRADING_FEE,
 )
 from src.hedg_strategies import (
+    DPHedge,
     State,
     adaptive_delta_band,
     delta_band,
@@ -39,6 +40,7 @@ STRATEGIES = {
     "adaptive_delta_band": lambda model, width: partial(adaptive_delta_band, model=model, width=width),
     "fixed_eighth_short": lambda model, width: fixed_eighth_short,
     "weekly_minimum_variance_band": lambda model, width: partial(weekly_minimum_variance_band, model=model, width=width),
+    "dp_hedge": lambda model, width: DPHedge(model),
 }
 
 

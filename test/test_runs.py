@@ -39,7 +39,7 @@ class BenchmarkRunTests(unittest.TestCase):
 
     def test_cli_saves_independent_snapshots_and_results(self):
         all_names = ["unhedged", "fixed_short", "delta_band", "minimum_variance_band",
-                     "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band"]
+                     "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band", "dp_hedge"]
         title = ["--title", "Same / title"]
         plain = self.run_cli()
         untitled, = self.runs.iterdir()
@@ -104,7 +104,7 @@ class BenchmarkRunTests(unittest.TestCase):
                 self.assertAlmostEqual(float(r["premium_excluded_pnl_usd"]), float(r["discounted_pnl_usd"]) - 3.2)
 
         previous = first
-        for selection in (["fixed_short"], ["minimum_variance_band", "delta_band"]):
+        for selection in (["fixed_short"], ["dp_hedge"], ["minimum_variance_band", "delta_band"]):
             with self.subTest(selection=selection):
                 saved = self.run_cli(*title, "--strategies", *selection)
                 latest = max(self.runs.iterdir())
@@ -118,7 +118,7 @@ class BenchmarkRunTests(unittest.TestCase):
                     self.assertEqual(list(csv.DictReader(results)), [by_name[name] for name in selection])
 
         completed = set(self.runs.iterdir())
-        self.assertEqual(len(completed), 4)
+        self.assertEqual(len(completed), 5)
         self.history.write_text("date,close\n")
         self.assertNotEqual(self.run_cli(*title, check=False).returncode, 0)
         self.assertEqual(set(self.runs.iterdir()), completed)

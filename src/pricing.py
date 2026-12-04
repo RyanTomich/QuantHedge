@@ -49,9 +49,11 @@ class PutModel:
         return max(self.contract.strike - level, self.continuation_value(remaining, level))
 
     def exercise(self, state):
-        level = state.levels[-1]
+        return self.exercise_at(state.sessions_left, state.levels[-1])
+
+    def exercise_at(self, remaining, level):
         payoff = self.contract.strike - level
-        return payoff > 0 and payoff >= self.continuation_value(state.sessions_left, level)
+        return payoff > 0 and payoff >= self.continuation_value(remaining, level)
 
     def delta(self, remaining, level):
         low = max(0.0, level - GRID_STEP)
