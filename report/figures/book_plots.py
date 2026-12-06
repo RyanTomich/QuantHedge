@@ -42,7 +42,8 @@ def book_by_start_date(fig, books, premium, leg_premiums):
                     label=name.replace("_", " "), color=BOOK_COLORS[name], lw=1.3,
                     linestyle="--" if name == "all_unhedged" else "-",
                     marker="." if len(windows) < 30 else None)
-    worst = min(books["chosen_hedges"], key=lambda w: w.pnl)
+    primary = "joint" if "joint" in books else "chosen_hedges"
+    worst = min(books[primary], key=lambda w: w.pnl)
     series.scatter(worst.start_date, worst.pnl - premium, color=BOOK_COLORS["chosen_hedges"], marker="D",
                    edgecolor="white", zorder=3, label="Worst chosen window")
     series.axhline(0, color="0.45", linewidth=0.8)
@@ -50,7 +51,7 @@ def book_by_start_date(fig, books, premium, leg_premiums):
     locator = dates.AutoDateLocator(minticks=3, maxticks=7)
     series.xaxis.set_major_locator(locator)
     series.xaxis.set_major_formatter(dates.ConciseDateFormatter(locator))
-    if len(books["chosen_hedges"]) == 1:
+    if len(books[primary]) == 1:
         series.set_xlim(worst.start_date - timedelta(days=1), worst.start_date + timedelta(days=1))
     series.legend(loc="upper center", bbox_to_anchor=(0.5, -0.23), ncols=2)
 

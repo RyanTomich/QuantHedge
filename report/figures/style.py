@@ -14,7 +14,8 @@ PALETTE = ("#333333", "#D55E00", "#0072B2", "#009E73", "#CC79A7", "#E69F00", "#5
 DASHES = ("--", "-.", "-", ":", (0, (5, 2)), (0, (3, 1, 1, 1)), (0, (6, 2, 1, 2)))
 SERIES = ("unhedged", "fixed_short", "delta_band", "minimum_variance_band",
           "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band")
-BOOK_COLORS = {"chosen_hedges": PALETTE[2], "all_unhedged": PALETTE[0]}
+BOOK_COLORS = {"chosen_hedges": PALETTE[2], "all_unhedged": PALETTE[0],
+               "configured": PALETTE[1], "independent": PALETTE[3], "joint": PALETTE[2]}
 
 STYLE = {
     "font.family": "DejaVu Sans",

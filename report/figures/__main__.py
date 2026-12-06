@@ -55,7 +55,7 @@ def render_book(run):
             date.fromisoformat(r["start_date"]), float(r["discounted_pnl_usd"]),
             {fund: float(r[f"{fund.lower()}_discounted_pnl_usd"]) for fund in leg_premiums},
         ))
-    chosen = summary["chosen_hedges"]
+    chosen = summary["joint" if "joint" in summary else "chosen_hedges"]
     save_book_plots(run.name, books,
                     settings["matched_standalone_required_premiums_usd"], settings["pairwise_adjustments_usd"],
                     float(chosen["historical_required_premium_usd"]), float(chosen["premium_usd"]), leg_premiums)
