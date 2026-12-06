@@ -228,8 +228,4 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-/report/*
-!/report/figures/
-/report/figures/*
-!/report/figures/*.py
-!/report/figures/requirements.txt
+/report/
