@@ -115,6 +115,16 @@ Each fund uses its full available calibration history. The book pairs eligible c
 
 The command prints the path to `book_summary.csv`, which compares both books in dollars per three-contract book. `book_outcomes.csv` gives every matched start, each leg's hedge, P&L, fees, settlement date and exit reason, and the book totals. Each run saves the exact input config as `book.json` and the effective settings, data fingerprints, per-fund calibrations, and source in `snapshot/`.
 
+## Price the book under joint selloffs
+
+```sh
+python -m benchmark.robust_book --config benchmark/example_book.json --data-dir data --paths 10000 --seed 42
+```
+
+The command replays the configured hedges on joint forward paths with the same per-fund geometric GARCH marginals. A Gaussian copula and a Student-t copula use the same correlation matrix inferred from five years of aligned total returns through the trade date. Four degrees of freedom is a fixed joint-tail stress assumption. Each leg trades and settles on its own contract terms.
+
+In the saved `book_summary.csv`, each scenario’s required premium equals the three standalone premiums plus the three pairwise covariance adjustments. The robust row takes the larger estimated book premium and reports its cushion against $12.67. The standalone estimates can differ by Monte Carlo sampling error even though their model distributions are identical. The snapshot records the seed, copied configuration, input fingerprints, calibrations, Kendall correlations, and copula parameters.
+
 ## Download the project data
 
 The optional data tools use Python 3.12+. From the repo root:

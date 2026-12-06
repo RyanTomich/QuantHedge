@@ -42,6 +42,12 @@ Terminal mean–variance changed the simulated required premium relative to the 
 
 The settlement-cost hedge held cash on every path and window. Replaying the same observations with `include_settlement=False` produced identical outcomes. The immediate fee alone kept the one-session rule from opening a hedge. Cash ranked joint first historically and joint last in each no-risk-premium simulation.
 
+Using `benchmark/example_book.json`, the Gaussian and four-degree Student-t models required $8.2019 and $8.1973 for the book. The paired 95% Monte Carlo interval for Student-t minus Gaussian was [−$0.0911, +$0.0819]. The larger estimate left a $4.4681 cushion on $12.67 received. On 3,996 matched historical windows, the configured book required $8.6465 versus $1.3701 for the all-cash book. [All hedge results and comparisons](runs/2026-12-06T201054Z_hedge-comparison/strategy_comparison.csv) · [Book uncertainty](runs/2026-12-06T201054Z_hedge-comparison/book_paired_differences.csv)
+
+## December 6, 2026 — Terminal risk, settlement costs, and joint selloffs
+
+Added `terminal_mean_variance` and `settlement_cost_hedge` to the default single-fund runs. The first uses nine holdings and a precommitted terminal objective. The second uses a one-close liquidation penalty, with a zero-penalty control in its constructor. The separate `python -m benchmark.robust_book --config benchmark/example_book.json` study holds the hedges and marginal laws fixed and compares Gaussian dependence with a four-degree Student-t stress. Check the tree solution, settlement moments and book premium reconciliation with `python -m unittest test.test_new_hedges test.test_robust_book`. These checks use synthetic fixtures.
+
 ## December 4, 2026 — Full-horizon dynamic programming hedge
 
 Compared all eight strategies using the historical replay and forward simulation commands below for VTI, GLD and XLK. The DP chooses among nine holdings using discounted trading fees and one-session risk penalties. Both benchmarks score the resulting terminal P&L with the same mean–variance objective.
