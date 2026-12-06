@@ -33,6 +33,10 @@ Forward prices compound geometrically. Both simulation and pricing use the same 
 
 All hedges see the same closes and use the existing daily put model for hedge targets and holder exercise. Under `runs/simulation/`, each run saves `strategy_comparison.csv` ranked by lowest objective L. Compare mean fees, discounted P&L, its standard deviation, and mean P&L in the worst 5% of paths to see what each hedge costs and protects. The required premium equals the paid premium plus L. Match strategies by `path_id` in `path_outcomes.csv` to inspect a particular outcome. The snapshot records the seed, calibration inputs, data fingerprint, and code.
 
+## Validate the market model
+
+Run `python -m benchmark.validate_market` from the repository root. It checks held-out daily variance forecasts using mean QLIKE (log forecast variance plus squared surprise divided by forecast variance), counts breaches of the fitted real-world 1% return quantile, and replays the weekly minimum-variance hedge on complete held-out contracts. It also doubles the shock and variance resolutions for the inception put and measures worst-5% hedge P&L at cutoffs of 6, 8 and 10 on matched random uniforms. The default sensitivity sample is 2,000 paths per fund with seed 42.
+
 ## Save a historical benchmark run
 
 Every successful benchmark saves a timestamped folder under `runs/` and prints the path to `strategy_comparison.csv`. Open that CSV for the full-precision comparison table, with one row per selected strategy. The default title is the fund followed by “historical replay”. To name an experiment, pass `--title`.

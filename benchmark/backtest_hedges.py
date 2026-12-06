@@ -169,13 +169,15 @@ def filtered_bars(market, history):
     return filtered
 
 
-def compare_hedges(fund, bars, sessions, width, strategies=DEFAULT_STRATEGIES):
+def compare_hedges(fund, bars, sessions, width, strategies=DEFAULT_STRATEGIES, *, first_year=None):
     contract = CONTRACTS[fund]
     results = {name: [] for name in strategies}
     calibrations = {}
     starts = range(len(bars) - sessions)
     for year, indices in groupby(starts, key=lambda i: bars[i].date.year):
         indices = list(indices)
+        if first_year is not None and year < first_year:
+            continue
         first = indices[0]
         if first == 0 or bars[first - 1].date.year != year - 1:
             continue
@@ -227,7 +229,7 @@ def replay(args, csv_path):
     bars = load_bars(csv_path, args.sessions)
     if not isfinite(args.band_width) or args.band_width < 0:
         raise ValueError("band width must be finite and nonnegative")
-    return compare_hedges(args.fund, bars, args.sessions, args.band_width, args.strategies)
+    return compare_hedges(args.fund, bars, args.sessions, args.band_width, args.strategies, first_year=getattr(args, "first_year", None))
 
 
 def main():
@@ -238,6 +240,7 @@ def main():
     add_strategy_argument(parser)
     parser.add_argument("--band-width", type=float, default=DEFAULT_BAND_WIDTH, help="comparison half-width in reference units")
     parser.add_argument("--title", help="name this run (defaults to FUND historical replay)")
+    parser.add_argument("--first-year", type=int, help="first opening year to replay (retains earlier calibration data)")
     args = parser.parse_args()
     try:
         from benchmark.runs import save_run

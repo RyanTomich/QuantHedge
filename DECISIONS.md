@@ -2,6 +2,22 @@
 
 Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, `benchmark/backtest_hedges.py` reports historical hedge results, and `benchmark/simulate_hedges.py` reports single-fund Monte Carlo results.
 
+## December 6, 2026 — Geometric GARCH replacement
+
+Fit one GARCH-in-Mean / GJR-GARCH(1,1)-t model per ETF using five years of log total returns. Historical decisions filter each close using the real-world mean. The forward score normalizes geometric total growth to the stipulated cash rate in every variance state. All ten hedges and both forward copulas consume the same discrete shock distribution. Existing dated runs preserve the earlier research.
+
+An unconstrained variance-in-mean coefficient of 7.21 for the VTI cohort calibrated in December 2019 made the filter overflow during the March–April 2020 selloff. Constraining this coefficient to ±5 (decimal return units) during joint estimation allowed every historical cohort to filter through its final contract. The bound was selected after examining that historical failure. It bound in 6 of 19 VTI, 4 of 16 GLD and 5 of 22 XLK fits. Use `python -m benchmark.validate_market` to reproduce the following checks from the trade-date data.
+
+| ETF | Mean daily QLIKE | Returns below forecast 1% quantile | Weekly hedge worst-5% historical P&L | Archived weekly hedge on same dates | Inception put / refined grid |
+|---|---:|---:|---:|---:|---:|
+| VTI | −8.24265 | 1.55% | −$1.841 | −$1.111 | $1.4512 / $1.4533 |
+| GLD | −7.97840 | 1.47% | $1.008 | $1.028 | $1.5932 / $1.5974 |
+| XLK | −7.30867 | 1.88% | −$0.668 | −$0.548 | $3.7970 / $3.8014 |
+
+The forecast sample contains 1,226 sessions per ETF from January 2022 through November 19, 2026. Weekly hedge results cover 975 complete, overlapping 251-session contracts per ETF opened January 3, 2022 through November 19, 2025. Archived columns come from the December 6 ten-hedge historical replays, filtered to those same openings. On the 1,003 forecast dates in 2022–2025 with archived calibration inputs, the new and archived variance forecasts scored −8.191 / −7.835 for VTI, −8.269 / −8.178 for GLD and −7.392 / −7.178 for XLK, using the same squared GARCH-M surprises as variance proxies. Lower QLIKE is better. Variance forecast scores improved on this sample while the weekly hedge's historical tail P&L declined for all three ETFs.
+
+The standard pricing grid uses 32 shocks, 81 variance nodes plus the inception variance, and 0.25-point price spacing. Doubling both shock and variance resolutions changed inception values by less than half a cent on all three funds. With 2,000 common random paths and seed 42, mean discounted P&L in the worst 5% of paths for the weekly hedge at 6 / 8 / 10 standard-deviation cutoffs was −$3.486 / −$3.483 / −$3.768 for VTI, −$4.142 / −$4.220 / −$4.384 for GLD and −$3.800 / −$3.912 / −$4.085 for XLK. Historical tail breaches and this cutoff sensitivity both matter when interpreting the required premium.
+
 ## December 4, 2026 — Full-horizon dynamic programming hedge
 
 Compared all eight strategies using the historical replay and forward simulation commands below for VTI, GLD and XLK. The DP chooses among nine holdings using discounted trading fees and one-session risk penalties. Both benchmarks score the resulting terminal P&L with the same mean–variance objective.
