@@ -19,7 +19,7 @@ Each rolling window starts at a reference level of 100 and spans 251 trading int
 
 ## Run a forward simulation
 
-From the same environment, run the eight default hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
+From the same environment, run the ten default hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
 
 ```sh
 python -m benchmark.simulate_hedges VTI data/vti.csv
@@ -70,7 +70,7 @@ New plots should use `save_figures` with a drawing function, a width constant, a
 
 ## Choose strategies
 
-Omit `--strategies` to run the eight default policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four policies with a configurable band are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
+Omit `--strategies` to run the ten default policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four policies with a configurable band are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
 
 ```sh
 python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short fixed_eighth_short
@@ -82,6 +82,10 @@ python3 -m unittest -v
 Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selection uses the same calibrated windows and holder rule. The weekly policy reviews the minimum-variance target at inception and every fifth trading session thereafter. The other bands review daily. On a review close, a band keeps a holding inside its bounds and trades to the nearest edge outside. The `--band-width` half-width defaults to 0.05 reference units. A zero width trades to the target on each review. Every policy liquidates on the settlement close. The adaptive half-width multiplies the base by one plus the fraction of sessions elapsed plus the fraction of the way from 100 to the barrier, with the latter clipped to [0, 1].
 
 The dynamic programming hedge (`dp_hedge`) works backward from expiry on the same price grid. At each live close it chooses from nine positions, from zero to one unit short in steps of 0.125. It minimizes expected trading fees, including liquidation, plus the sum of one-session hedge-error variance penalties, with all cash flows discounted to inception. The backtest reports the strategy’s realized terminal mean–variance score alongside the other hedges.
+
+The original wealth-grid solver is available with `--strategies terminal_mean_variance` for reproducing earlier comparisons. Its coarse-grid target search produced invalid squared-error estimates in the GARCH study. It chooses among the same nine holdings using the terminal P&L objective. It fixes a quadratic wealth target at inception and selects later trades using pre-trade cash, the fund level, and the inherited holding. The numerical policy includes next-session variance and uses a one-point spot spacing, with the opening level, strike, and last live price included explicitly. Its wealth grid has $0.50 spacing around the target and wider spacing in the tails. It interpolates continuation values during the backward solve and takes the nearest stored action during replay. Building the grid adds setup time once per calibration.
+
+`settlement_cost_hedge` balances one-session hedge-error variance against the fee to trade today and the expected fee to liquidate at the next close. It sums the shared market model’s weighted next-close outcomes over exercise, continuation, and knock-out. The resulting band is determined by the contract and the fees. For a controlled comparison, construct `SettlementCostHedge(model, include_settlement=False)` to omit the anticipated liquidation fee from the decision. The account still pays all actual fees.
 
 The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point spot grid and 81 logarithmically spaced variance nodes plus the calibration forecast. Continuation values use bilinear interpolation with endpoint variance values outside the grid. Forward policy tables use the contract calendar. Historical policy tables use 252 equal carry intervals per year so windows in one calibration cohort can share a policy. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
 

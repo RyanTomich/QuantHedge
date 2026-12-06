@@ -27,6 +27,8 @@ from src.hedg_strategies import (
 )
 from src.pricing import PutModel
 from src.market import fit_market
+from src.terminal_mean_variance import TerminalMeanVariance
+from src.settlement_cost_hedge import SettlementCostHedge
 
 
 DEFAULT_BAND_WIDTH = 0.05
@@ -40,13 +42,15 @@ STRATEGIES = {
     "fixed_eighth_short": lambda model, width: fixed_eighth_short,
     "weekly_minimum_variance_band": lambda model, width: partial(weekly_minimum_variance_band, model=model, width=width),
     "dp_hedge": lambda model, width: model.dp_hedge,
+    "terminal_mean_variance": lambda model, width: TerminalMeanVariance(model),
+    "settlement_cost_hedge": lambda model, width: SettlementCostHedge(model),
 }
 
 DEFAULT_STRATEGIES = tuple(STRATEGIES)
 
 # These policies only query the holder's continuation surface on the pricing grid.
 CONTINUATION_ONLY_STRATEGIES = {
-    "unhedged", "fixed_short", "fixed_eighth_short", "delta_band", "adaptive_delta_band",
+    "unhedged", "fixed_short", "fixed_eighth_short", "delta_band", "adaptive_delta_band", "terminal_mean_variance",
 }
 
 

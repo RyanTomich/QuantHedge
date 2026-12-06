@@ -41,7 +41,8 @@ class BenchmarkRunTests(unittest.TestCase):
 
     def test_cli_saves_independent_snapshots_and_results(self):
         all_names = ["unhedged", "fixed_short", "delta_band", "minimum_variance_band",
-                     "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band", "dp_hedge"]
+                     "adaptive_delta_band", "fixed_eighth_short", "weekly_minimum_variance_band", "dp_hedge",
+                     "terminal_mean_variance", "settlement_cost_hedge"]
         title = ["--title", "Same / title"]
         plain = self.run_cli()
         untitled, = self.runs.iterdir()
@@ -65,7 +66,8 @@ class BenchmarkRunTests(unittest.TestCase):
         snapshot = first / "snapshot"
         expected_sources = {"benchmark/backtest_hedges.py", "benchmark/runs.py",
                             "benchmark/requirements.txt", "src/pricing.py",
-                            "src/hedg_strategies.py", "src/constants.py", "src/market.py", "src/scenarios.py"}
+                            "src/hedg_strategies.py", "src/constants.py", "src/terminal_mean_variance.py",
+                            "src/settlement_cost_hedge.py", "src/market.py", "src/scenarios.py"}
         files = {p.relative_to(snapshot).as_posix() for p in snapshot.rglob("*") if p.is_file()}
         self.assertEqual(files, expected_sources | {"run.json"})
         for name in expected_sources:

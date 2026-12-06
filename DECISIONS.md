@@ -18,6 +18,14 @@ The forecast sample contains 1,226 sessions per ETF from January 2022 through No
 
 The standard pricing grid uses 32 shocks, 81 variance nodes plus the inception variance, and 0.25-point price spacing. Doubling both shock and variance resolutions changed inception values by less than half a cent on all three funds. With 2,000 common random paths and seed 42, mean discounted P&L in the worst 5% of paths for the weekly hedge at 6 / 8 / 10 standard-deviation cutoffs was −$3.486 / −$3.483 / −$3.768 for VTI, −$4.142 / −$4.220 / −$4.384 for GLD and −$3.800 / −$3.912 / −$4.085 for XLK. Historical tail breaches and this cutoff sensitivity both matter when interpreting the required premium.
 
+## December 6, 2026 — Comparison of all ten hedges
+
+Ran the default ten strategies with `python -m benchmark.simulate_hedges VTI data/vti.csv --paths 10000 --seed 42` and `python -m benchmark.backtest_hedges VTI data/vti.csv`, repeating for GLD and XLK. The eight prior strategies reproduced their December 4 outcomes path by path and window by window. The historical replays used 4,752 VTI, 3,996 GLD and 5,507 XLK overlapping windows.
+
+Terminal mean–variance changed the simulated required premium relative to the existing DP by −$0.0066 for VTI, +$0.0051 for GLD and −$0.0045 for XLK. Each paired 95% Monte Carlo interval included zero. It paid higher average fees and improved the mean P&L of the worst 5% of simulated paths on every fund. Its historical required premiums exceeded the existing DP by $0.101, $0.125 and $0.241, respectively.
+
+The settlement-cost hedge held cash on every path and window. Replaying the same observations with `include_settlement=False` produced identical outcomes. The immediate fee alone kept the one-session rule from opening a hedge. Cash ranked joint first historically and joint last in each no-risk-premium simulation.
+
 ## December 4, 2026 — Full-horizon dynamic programming hedge
 
 Compared all eight strategies using the historical replay and forward simulation commands below for VTI, GLD and XLK. The DP chooses among nine holdings using discounted trading fees and one-session risk penalties. Both benchmarks score the resulting terminal P&L with the same mean–variance objective.

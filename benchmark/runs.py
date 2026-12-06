@@ -25,6 +25,8 @@ SNAPSHOT_FILES = (
     "src/pricing.py",
     "src/market.py",
     "src/hedg_strategies.py",
+    "src/terminal_mean_variance.py",
+    "src/settlement_cost_hedge.py",
     "src/constants.py",
     "src/scenarios.py",
 )
