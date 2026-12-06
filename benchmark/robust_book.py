@@ -1,6 +1,7 @@
 """Forward book pricing under Gaussian and fixed four-degree Student-t copulas."""
 
 import argparse
+import json
 from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path
@@ -106,12 +107,12 @@ def book_summary(books):
     return [*rows, {**binding, "scenario": "robust"}]
 
 
-def save_robust_book(config, data_dir, paths, seed):
+def save_robust_book(config, data_dir, paths, seed, *, select_hedges=False):
     started = datetime.now(timezone.utc)
     config_bytes = config.read_bytes()
     hedges = read_hedges(config_bytes)
     sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/combined_book.py",
-                                "benchmark/simulate_hedges.py", "benchmark/robust_book.py"))
+                                "benchmark/simulate_hedges.py", "benchmark/robust_book.py", "benchmark/book_selection.py"))
     histories, inputs, calibrations = {}, {}, {}
     with TemporaryDirectory() as temporary:
         for fund in FUNDS:
@@ -123,9 +124,14 @@ def save_robust_book(config, data_dir, paths, seed):
 
     dates = contract_dates()
     tau, correlation, count = fit_dependence(histories)
+    selection = None
     horizons = {}
-    books = simulate_books(dates, calibrations, hedges, correlation, paths, seed, horizon_log=horizons)
-    rows = book_summary(books)
+    if select_hedges:
+        from .book_selection import forward_selection
+        rows, selection = forward_selection(hedges, calibrations, dates, correlation, paths, seed)
+    else:
+        books = simulate_books(dates, calibrations, hedges, correlation, paths, seed, horizon_log=horizons)
+        rows = book_summary(books)
     settings = {
         "study": "Robust forward book", "started_at": started.isoformat(),
         "trade_date": dates[0].isoformat(), "maturity": dates[-1].isoformat(), "sessions": len(dates) - 1,
@@ -138,11 +144,15 @@ def save_robust_book(config, data_dir, paths, seed):
         "student_t_df": T_DF, "annual_rate": ANNUAL_RATE, "risk_aversion": RISK_AVERSION,
         "trading_fee": TRADING_FEE, "exercise_rule": "positive payoff >= modeled continuation",
     }
+    if selection:
+        settings["selection"] = selection
     if horizons:
         settings["settlement_selection"] = horizons
     destination = run_destination("Robust book", started, subdirectory="simulation")
     with publish_run(destination, sources, settings) as run:
         (run / "book.json").write_bytes(config_bytes)
+        if selection:
+            (run / "selected_book.json").write_text(json.dumps(selection["chosen"]["joint"], indent=2) + "\n")
         write_csv(run / "book_summary.csv", rows)
     return destination
 
@@ -153,9 +163,10 @@ def main():
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--paths", type=int, default=10_000, help="paths per dependence model")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--select-hedges", action="store_true", help="compare configured, independent and joint choices")
     args = parser.parse_args()
     try:
-        run = save_robust_book(args.config, args.data_dir, args.paths, args.seed)
+        run = save_robust_book(args.config, args.data_dir, args.paths, args.seed, select_hedges=args.select_hedges)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Saved book pricing to {run / 'book_summary.csv'}")

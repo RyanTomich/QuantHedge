@@ -125,6 +125,19 @@ The command replays the configured hedges on joint forward paths with the same p
 
 In the saved `book_summary.csv`, each scenario’s required premium equals the three standalone premiums plus the three pairwise covariance adjustments. The robust row takes the larger estimated book premium and reports its cushion against $12.67. The standalone estimates can differ by Monte Carlo sampling error even though their model distributions are identical. The snapshot records the seed, copied configuration, input fingerprints, calibrations, Kendall correlations, and copula parameters.
 
+### Select the three book hedges
+
+```sh
+python -m benchmark.robust_book --config benchmark/example_book.json --select-hedges --paths 16384 --seed 527618
+python -m benchmark.combined_book --config benchmark/example_book.json --select-hedges --first-year 2022
+```
+
+Selection adds each configured leg to a short menu of cash, DP, weekly minimum variance, terminal rollout, settlement horizon and the DP–weekly blend. A configured band keeps its specified width. The additional weekly and blend candidates use the standard 0.05 half-width. Each candidate trades once per path. The selector compares combinations using the standalone premiums and the three pairwise covariance adjustments.
+
+The forward table gives the configured, independently selected and jointly selected books under both dependence models. Independent selection minimizes the pooled standalone premium of each leg. Joint selection minimizes the larger of the two total premiums. Standalone estimates and mean fees are averaged over the common marginal laws. Dependence enters each scenario through its own covariance estimates. The robust row repeats the more expensive scenario. Paired intervals compare each scenario with independently selecting the legs, conditional on the calibration. `selected_book.json` can be passed to the existing fixed-book commands.
+
+Selection uses 4,096 training paths per dependence model. Training, horizon selection and forward scoring use separate random streams. The run snapshot records the candidate menu, training scores, seeds, selected periods and choices. Historical selection repeats the training using market data through the preceding year-end and evaluates those choices on that year's subsequent openings. The path output identifies the actual hedge on each leg.
+
 ## Download the project data
 
 The optional data tools use Python 3.12+. From the repo root:

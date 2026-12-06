@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 from benchmark.backtest_hedges import DEFAULT_STRATEGIES, STRATEGIES, Bar, backtest
+from benchmark.book_selection import FUNDS, SCENARIOS, book_parts, choose_books, forward_selection, historical_selection, paired_book_estimates, score_books
 from benchmark.simulate_hedges import FundPath
 from src.constants import ANNUAL_RATE, CONTRACTS, Contract, TRADING_FEE
 from src.dp_weekly_blend import DPWeeklyBlend
@@ -104,3 +105,48 @@ class StrategySelectionTests(unittest.TestCase):
             cost = sum(q*b.close*TRADING_FEE for q,b in zip(sizes,bars))
             self.assertAlmostEqual(cost, backtest(bars,model.contract,DPWeeklyBlend(model,.05),
                                                    exercise=model.exercise).fees)
+
+    def test_covariance_changes_the_selected_book(self):
+        values = np.array([-2., 2., -2., 2.])
+        matrices = [np.column_stack((values,-values-.1)),values[:,None],np.zeros((4,1))]
+        sample = {f:{s:w for s in SCENARIOS} for f,w in zip(FUNDS,matrices)}
+        choices, _ = choose_books(sample)
+        self.assertEqual(choices["independent"], (0,0,0))
+        self.assertEqual(choices["joint"], (1,0,0))
+        scores = score_books(sample)
+        price = sum(book_parts(scores, choices["joint"], "student_t").values())
+        self.assertAlmostEqual(price, sum(c.premium for c in CONTRACTS.values())+.1)
+        _, contributions = paired_book_estimates(sample, choices["joint"])
+        self.assertAlmostEqual(price, contributions["student_t"].mean())
+
+    def test_training_is_independent_of_evaluation_paths(self):
+        dates = [date(2026,1,5) + timedelta(days=i) for i in range(4)]
+        config = {f: {"strategy": "unhedged"} for f in FUNDS}
+        markets = {f: market() for f in FUNDS}
+        with patch("benchmark.book_selection.TRAIN_PATHS", 24), patch("src.settlement_horizon.TRAIN_PATHS", 24):
+            rows, selection = forward_selection(config, markets, dates, np.eye(3), 21, 9)
+            _, other = forward_selection(config, markets, dates, np.eye(3), 13, 10)
+        self.assertEqual(selection, other)
+        for row in rows:
+            self.assertAlmostEqual(row["objective_L_usd"],
+                                   -row["mean_discounted_pnl_usd"] + .1*row["sd_discounted_pnl_usd"]**2)
+            if row["book"] == "independent":
+                self.assertEqual(row["delta_vs_independent_usd"], 0)
+
+    def test_historical_selection_freezes_before_observing_windows(self):
+        histories = {f: [Bar(date.fromisoformat(d), price) for d, price in
+                         daily_prices(date(2014,12,31), date(2020,1,15), seed=i+8)]
+                     for i, f in enumerate(FUNDS)}
+        config = {f: {"strategy":"unhedged"} for f in FUNDS}
+        def fit(prior):
+            self.assertEqual(prior[-1].date, date(2019,12,31))
+            return market()
+        def replay():
+            with patch("benchmark.book_selection.calibration", side_effect=fit), \
+                    patch("benchmark.book_selection.TRAIN_PATHS", 24), patch("src.settlement_horizon.TRAIN_PATHS", 24):
+                return historical_selection(histories, config, sessions=3, first_year=2020)
+        original, before = replay()
+        histories["VTI"][-1] = replace(histories["VTI"][-1], close=40)
+        changed, after = replay()
+        self.assertEqual(before, after)
+        self.assertNotEqual(original["all_unhedged"][-1].pnl, changed["all_unhedged"][-1].pnl)
