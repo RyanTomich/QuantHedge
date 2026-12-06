@@ -27,6 +27,9 @@ from src.hedg_strategies import (
 )
 from src.pricing import PutModel
 from src.market import fit_market
+from src.dp_weekly_blend import DPWeeklyBlend
+from src.settlement_horizon import SettlementHorizon
+from src.terminal_rollout import TerminalRollout
 from src.terminal_mean_variance import TerminalMeanVariance
 from src.settlement_cost_hedge import SettlementCostHedge
 
@@ -44,9 +47,12 @@ STRATEGIES = {
     "dp_hedge": lambda model, width: model.dp_hedge,
     "terminal_mean_variance": lambda model, width: TerminalMeanVariance(model),
     "settlement_cost_hedge": lambda model, width: SettlementCostHedge(model),
+    "terminal_rollout": lambda model, width: TerminalRollout(model),
+    "settlement_horizon": lambda model, width: SettlementHorizon.fit(model),
+    "dp_weekly_blend": lambda model, width: DPWeeklyBlend(model, width),
 }
 
-DEFAULT_STRATEGIES = tuple(STRATEGIES)
+DEFAULT_STRATEGIES = tuple(name for name in STRATEGIES if name != "terminal_mean_variance")
 
 # These policies only query the holder's continuation surface on the pricing grid.
 CONTINUATION_ONLY_STRATEGIES = {
@@ -199,6 +205,8 @@ def compare_hedges(fund, bars, sessions, width, strategies=DEFAULT_STRATEGIES, *
         filtered = filtered_bars(market, bars[first-1:indices[-1]+sessions+1])
         for name, outcomes in results.items():
             strategy = STRATEGIES[name](model, width)
+            if name == "settlement_horizon":
+                calibrations[year]["settlement_horizon"] = strategy.selection
             outcomes.extend(
                 backtest(filtered[i-first:i-first + sessions + 1], contract, strategy, exercise=model.exercise)
                 for i in indices

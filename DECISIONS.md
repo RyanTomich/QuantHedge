@@ -2,6 +2,22 @@
 
 Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, `benchmark/backtest_hedges.py` reports historical hedge results, and `benchmark/simulate_hedges.py` reports single-fund Monte Carlo results.
 
+## December 6, 2026 — Terminal rollout, holding-period settlement and joint hedge selection
+
+Run the twelve default policies with `python -m benchmark.simulate_hedges VTI data/vti.csv --paths 32768 --seed 731021`. Use seeds 731022 for GLD and 731023 for XLK. For historical validation run `python -m benchmark.backtest_hedges VTI data/vti.csv --first-year 2022` for each fund. The holder, GARCH law, transaction cost and risk aversion are common to all strategies. These production forward prices use the empirical mean and population variance of discounted final wealth.
+
+| ETF | Paid | Cash P* | DP P* | Terminal rollout P* | 50/50 blend P* | One-day settlement P* | Selected horizon and P* |
+|---|---:|---:|---:|---:|---:|---:|---|
+| VTI | $3.20 | $3.502 | $2.024 | $2.021 | $2.038 | $2.788 | 10 sessions, $2.189 |
+| GLD | $3.04 | $3.359 | $2.202 | $2.199 | $2.208 | $3.177 | 21 sessions, $2.273 |
+| XLK | $6.43 | $10.142 | $4.772 | $4.771 | $4.750 | $6.913 | 10 sessions, $4.960 |
+
+Use the executable baseline policy's continuation moments to score each of nine terminal-hedge actions. The earlier wealth-grid solver could predict negative squared error and incur over $18 of fees. It remains available as `terminal_mean_variance` for reproductions. Rollout cost $0.293, $0.266 and $0.516 on average in the new run. Each paired 95% interval for its change in required premium versus DP includes zero. The XLK blend lowered the premium by 2.19 cents (paired interval for the reduction 1.25–3.14 cents). Extending the settlement rule's horizon improved every forward quote relative to its one-day version. DP still had the lower required premium on all three funds. [VTI](runs/simulation/2026-12-06T212438.850711Z_vti-monte-carlo/strategy_comparison.csv) · [GLD](runs/simulation/2026-12-06T212438.855685Z_gld-monte-carlo/strategy_comparison.csv) · [XLK](runs/simulation/2026-12-06T212438.863719Z_xlk-monte-carlo/strategy_comparison.csv)
+
+Historical validation covers 975 overlapping openings per ETF, January 3, 2022 through November 19, 2025. Each cohort uses the five prior years through the previous year-end to fit its market, one year for yield and 4,096 synthetic paths to choose the settlement period. Rollout's historical required premiums exceeded DP by $0.063, $0.068 and $0.075. The XLK blend required $4.208 versus $4.246 for DP. The longer settlement hedge required $2.755, $0.370 and $4.629 versus $2.191, $0.000 and $6.476 for its one-day version. Historical windows may contain directional risk premia. [VTI](runs/2026-12-06T212123.616455Z_vti-production-hedge-replay/strategy_comparison.csv) · [GLD](runs/2026-12-06T212123.618612Z_gld-production-hedge-replay/strategy_comparison.csv) · [XLK](runs/2026-12-06T212123.616226Z_xlk-production-hedge-replay/strategy_comparison.csv)
+
+Verification used `python -m unittest discover -s test`, direct comparison with the temporary strategy prototype and replay of the three archived 1,000-path seed-42 runs. The 33,387 live holdings checked for the three new policies agreed with the prototype to within 6e-14 units. All ten original policies reproduced their archived settlement dates and exit reasons. The largest absolute difference across 30,000 original path/strategy outcomes was below $3e-12 for P&L and fees.
+
 ## December 6, 2026 — Geometric GARCH replacement
 
 Fit one GARCH-in-Mean / GJR-GARCH(1,1)-t model per ETF using five years of log total returns. Historical decisions filter each close using the real-world mean. The forward score normalizes geometric total growth to the stipulated cash rate in every variance state. All ten hedges and both forward copulas consume the same discrete shock distribution. Existing dated runs preserve the earlier research.

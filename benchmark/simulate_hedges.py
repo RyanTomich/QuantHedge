@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from src.constants import ANNUAL_RATE, CONTRACTS, START_LEVEL
+from src.constants import ANNUAL_RATE, CONTRACTS, RISK_AVERSION, START_LEVEL
 from src.pricing import PutModel
-from src.scenarios import simulated_levels
+from src.scenarios import forward_paths, simulated_levels
 from .backtest_hedges import (
-    DEFAULT_BAND_WIDTH, STRATEGIES, Bar, backtest, add_strategy_argument, calibration,
+    DEFAULT_BAND_WIDTH, STRATEGIES, Bar, Result, add_strategy_argument, calibration,
     load_bars, needs_hedge_moments, selected_strategies, years_before,
 )
 from .runs import SNAPSHOT_FILES, publish_run, run_destination, snapshot_sources, stage_input, summarize, write_csv
@@ -111,9 +111,12 @@ def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
     policies = {name: STRATEGIES[name](model, DEFAULT_BAND_WIDTH) for name in names}
     outcomes = {name: [] for name in names}
     rng = np.random.default_rng(seed)
-    for bars in simulate_paths(dates, market, paths, rng):
-        for name, policy in policies.items():
-            outcomes[name].append(backtest(bars, contract, policy, exercise=model.exercise))
+    for offset in range(0, paths, 512):
+        uniforms = rng.random((min(512, paths - offset), sessions))
+        batch = forward_paths(model, list(policies.values()), uniforms, dates)
+        for j, name in enumerate(names):
+            outcomes[name].extend(Result(w, fee, dates[end], reason, dates[0]) for w, fee, end, reason in
+                                  zip(batch.wealth[:, j], batch.fees[:, j], batch.end, batch.reason))
 
     settings = {
         **fingerprint, "study": "Geometric GARCH Monte Carlo", "fund": fund, "paths": paths, "seed": seed,
@@ -123,6 +126,8 @@ def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
         "annual_rate": ANNUAL_RATE, "strategies": names, "band_width": DEFAULT_BAND_WIDTH,
         "exercise_rule": "positive payoff >= modeled continuation", "started_at": started.isoformat(),
     }
+    if "settlement_horizon" in policies:
+        settings["settlement_horizon"] = policies["settlement_horizon"].selection
     summary = [
         {"fund": fund, "strategy": name, **summarize(results, contract.premium,
                                                      required_premium_column="required_premium_usd")}
@@ -130,12 +135,29 @@ def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
     ]
     with publish_run(destination, sources, settings) as run:
         write_csv(run / "strategy_comparison.csv", sorted(summary, key=lambda row: row["objective_L_usd"]))
+        if "dp_hedge" in outcomes:
+            write_csv(run / "paired_vs_dp.csv", paired_vs_dp(outcomes))
         write_csv(run / "path_outcomes.csv", (
             {"fund": fund, "path_id": path_id, "strategy": name, "settlement_date": result.end_date,
              "exit_reason": result.reason, "fees_usd": result.fees, "discounted_pnl_usd": result.pnl}
             for name, results in outcomes.items() for path_id, result in enumerate(results, start=1)
         ))
     return destination
+
+
+def paired_vs_dp(outcomes):
+    """Monte Carlo uncertainty in the difference of two terminal mean–variance scores."""
+    def contributions(results):
+        wealth = np.array([r.pnl for r in results])
+        return -wealth + RISK_AVERSION / 2 * (wealth - wealth.mean())**2
+
+    reference = contributions(outcomes["dp_hedge"])
+    for name, results in outcomes.items():
+        difference = contributions(results) - reference
+        delta = difference.mean()
+        margin = 1.96 * difference.std(ddof=1) / np.sqrt(len(difference)) if len(difference) > 1 else np.nan
+        yield {"strategy": name, "delta_required_usd": delta, "paired_95_low_usd": delta - margin,
+               "paired_95_high_usd": delta + margin}
 
 
 def main():

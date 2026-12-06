@@ -29,6 +29,9 @@ SNAPSHOT_FILES = (
     "src/settlement_cost_hedge.py",
     "src/constants.py",
     "src/scenarios.py",
+    "src/dp_weekly_blend.py",
+    "src/terminal_rollout.py",
+    "src/settlement_horizon.py",
 )
 
 

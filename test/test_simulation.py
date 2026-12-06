@@ -132,3 +132,19 @@ class SimulationTests(unittest.TestCase):
                 objective = -mean(pnl) + 0.1 * pvariance(pnl)
                 self.assertAlmostEqual(float(row["objective_L_usd"]), objective)
                 self.assertAlmostEqual(float(row["required_premium_usd"]), 3.20 + objective)
+
+            names = ["terminal_rollout", "adaptive_delta_band", "fixed_short",
+                     "delta_band", "fixed_eighth_short", "unhedged"]
+            subset = run_cli("--strategies", *names)
+            self.assertEqual(json.loads((subset / "snapshot/run.json").read_text())["strategies"], names)
+            with (subset / "path_outcomes.csv").open() as source:
+                self.assertEqual(list(csv.DictReader(source)),
+                                 [row for name in names for row in outcomes if row["strategy"] == name])
+            with (subset / "strategy_comparison.csv").open() as source:
+                selected = list(csv.DictReader(source))
+            by_name = {row["strategy"]: row for row in summary}
+            self.assertEqual(selected, sorted((by_name[name] for name in names), key=lambda r: float(r["objective_L_usd"])))
+
+            legacy = run_cli("--strategies", "terminal_mean_variance")
+            with (legacy / "strategy_comparison.csv").open() as source:
+                self.assertEqual([row["strategy"] for row in csv.DictReader(source)], ["terminal_mean_variance"])
