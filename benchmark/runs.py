@@ -1,3 +1,4 @@
+from importlib.metadata import version
 import csv
 import hashlib
 import json
@@ -11,6 +12,7 @@ from statistics import mean, pvariance
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import scipy
 
 from src.constants import CONTRACTS, EIGHTH_SHORT_UNITS, RISK_AVERSION, SHORT_UNITS, WEEKLY_REVIEW_SESSIONS
 
@@ -21,8 +23,10 @@ SNAPSHOT_FILES = (
     "benchmark/runs.py",
     "benchmark/requirements.txt",
     "src/pricing.py",
+    "src/market.py",
     "src/hedg_strategies.py",
     "src/constants.py",
+    "src/scenarios.py",
 )
 
 
@@ -91,6 +95,8 @@ def publish_run(destination, sources, settings):
             **settings,
             "python_version": platform.python_version(),
             "numpy_version": np.__version__,
+            "scipy_version": scipy.__version__,
+            "arch_version": version("arch"),
         }
         (snapshot / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         yield run

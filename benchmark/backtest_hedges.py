@@ -1,12 +1,11 @@
 import argparse
 import csv
 from calendar import monthrange
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
 from itertools import groupby
-from math import exp, isfinite, sqrt
-from statistics import stdev
+from math import exp, isfinite, log
 
 from src.constants import (
     ANNUAL_RATE,
@@ -16,7 +15,6 @@ from src.constants import (
     TRADING_FEE,
 )
 from src.hedg_strategies import (
-    DPHedge,
     State,
     adaptive_delta_band,
     delta_band,
@@ -27,7 +25,8 @@ from src.hedg_strategies import (
     unhedged,
     weekly_minimum_variance_band,
 )
-from src.pricing import PutModel, SESSIONS_PER_YEAR
+from src.pricing import PutModel
+from src.market import fit_market
 
 
 DEFAULT_BAND_WIDTH = 0.05
@@ -40,8 +39,35 @@ STRATEGIES = {
     "adaptive_delta_band": lambda model, width: partial(adaptive_delta_band, model=model, width=width),
     "fixed_eighth_short": lambda model, width: fixed_eighth_short,
     "weekly_minimum_variance_band": lambda model, width: partial(weekly_minimum_variance_band, model=model, width=width),
-    "dp_hedge": lambda model, width: DPHedge(model),
+    "dp_hedge": lambda model, width: model.dp_hedge,
 }
+
+DEFAULT_STRATEGIES = tuple(STRATEGIES)
+
+# These policies only query the holder's continuation surface on the pricing grid.
+CONTINUATION_ONLY_STRATEGIES = {
+    "unhedged", "fixed_short", "fixed_eighth_short", "delta_band", "adaptive_delta_band",
+}
+
+
+def needs_hedge_moments(strategies):
+    return not CONTINUATION_ONLY_STRATEGIES.issuperset(strategies)
+
+
+def add_strategy_argument(parser):
+    parser.add_argument(
+        "--strategies", metavar="NAME", nargs="+", action="extend", choices=STRATEGIES,
+        help=f"select hedge strategies (defaults to {', '.join(DEFAULT_STRATEGIES)})",
+    )
+
+
+def selected_strategies(names):
+    names = list(DEFAULT_STRATEGIES if names is None else names)
+    if not names or any(name not in STRATEGIES for name in names):
+        raise ValueError(f"select one or more strategies from {', '.join(STRATEGIES)}")
+    if len(names) != len(set(names)):
+        raise ValueError("--strategies contains duplicate names")
+    return names
 
 
 @dataclass(frozen=True)
@@ -50,6 +76,7 @@ class Bar:
     close: float
     distribution: float = 0.0
     rate: float = ANNUAL_RATE  # Annual cash rate from this close to the next.
+    variance: float | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +93,8 @@ def backtest(bars, contract, strategy, *, exercise=hold_to_expiry, fee=TRADING_F
     if len(bars) < 2:
         raise ValueError("A contract needs an opening close and at least one later close")
 
+    if hasattr(strategy, "for_path"):
+        strategy = strategy.for_path()
     cash = contract.premium
     position = fees = log_growth = 0.0
     levels = []
@@ -73,13 +102,13 @@ def backtest(bars, contract, strategy, *, exercise=hold_to_expiry, fee=TRADING_F
         level = START_LEVEL * bar.close / bars[0].close
         levels.append(level)
         remaining = len(bars) - day - 1
-        state = State(bar.date, tuple(levels), remaining, contract)
         if day:
             previous = bars[day - 1]
             interest = previous.rate * (bar.date - previous.date).days / 365
             log_growth += interest
             cash *= exp(interest)
             cash += position * START_LEVEL * bar.distribution / bars[0].close
+        state = State(bar.date, tuple(levels), remaining, contract, bar.variance, cash, exp(-log_growth), bars[0].variance)
 
         reason = None
         if day and level >= contract.barrier:
@@ -115,18 +144,32 @@ def calibration(history):
     yield_start = years_before(last.date, 1)
     if history[0].date > vol_start:
         return None
-    returns = [
-        (bar.close + bar.distribution) / prev.close - 1
-        for prev, bar in zip(history, history[1:]) if bar.date > vol_start
-    ]
-    if len(returns) < 2:
-        return None
-    volatility = stdev(returns) * sqrt(SESSIONS_PER_YEAR)
+    returns = [total_log_return(prev, bar) for prev, bar in zip(history, history[1:])
+               if bar.date > vol_start]
     distributions = sum(bar.distribution for bar in history if bar.date > yield_start)
-    return volatility, distributions / last.close, last.rate
+    return fit_market(returns, distributions / last.close)
 
 
-def compare_hedges(fund, bars, sessions, width, strategies=tuple(STRATEGIES)):
+def total_log_return(previous, current):
+    if not all(isfinite(v) and v > 0 for v in (previous.close, current.close, current.close + current.distribution)):
+        raise ValueError("daily closes and gross total returns must be positive")
+    return log((current.close + current.distribution) / previous.close)
+
+
+def filtered_bars(market, history):
+    """The first bar is the calibration close. Its variance forecasts the next session."""
+    variance = market.initial_variance
+    filtered = []
+    for previous, current in zip(history, history[1:]):
+        surprise = total_log_return(previous, current) - market.mean(variance)
+        variance = market.next_variance(variance, surprise)
+        if not isfinite(variance) or variance <= 0:
+            raise ValueError(f"invalid filtered GARCH variance at {current.date}")
+        filtered.append(replace(current, variance=variance))
+    return filtered
+
+
+def compare_hedges(fund, bars, sessions, width, strategies=DEFAULT_STRATEGIES):
     contract = CONTRACTS[fund]
     results = {name: [] for name in strategies}
     calibrations = {}
@@ -136,22 +179,22 @@ def compare_hedges(fund, bars, sessions, width, strategies=tuple(STRATEGIES)):
         first = indices[0]
         if first == 0 or bars[first - 1].date.year != year - 1:
             continue
-        inputs = calibration(bars[:first])
-        if inputs is None:
+        market = calibration(bars[:first])
+        if market is None:
             continue
         as_of = bars[first - 1].date
-        volatility, distribution_yield, rate = inputs
+        rate = bars[first - 1].rate
         calibrations[year] = {
             "windows_per_strategy": len(indices),
             "as_of": as_of.isoformat(), "volatility_since": years_before(as_of, 5).isoformat(),
-            "yield_since": years_before(as_of, 1).isoformat(), "volatility": volatility,
-            "distribution_yield": distribution_yield, "rate": rate,
+            "yield_since": years_before(as_of, 1).isoformat(), **market.summary(), "rate": rate,
         }
-        model = PutModel(contract, sessions, volatility, distribution_yield, rate)
+        model = PutModel(contract, [1 / 252] * sessions, market, rate, hedge_moments=needs_hedge_moments(results))
+        filtered = filtered_bars(market, bars[first-1:indices[-1]+sessions+1])
         for name, outcomes in results.items():
             strategy = STRATEGIES[name](model, width)
             outcomes.extend(
-                backtest(bars[i:i + sessions + 1], contract, strategy, exercise=model.exercise)
+                backtest(filtered[i-first:i-first + sessions + 1], contract, strategy, exercise=model.exercise)
                 for i in indices
             )
     if not calibrations:
@@ -192,20 +235,14 @@ def main():
     parser.add_argument("fund", choices=CONTRACTS)
     parser.add_argument("csv", help="daily rows for one fund, oldest first")
     parser.add_argument("--sessions", type=int, default=SESSIONS)
-    parser.add_argument(
-        "--strategies", metavar="NAME", nargs="+", action="extend", choices=STRATEGIES,
-        help=f"compare in the given order (defaults to {', '.join(STRATEGIES)})",
-    )
+    add_strategy_argument(parser)
     parser.add_argument("--band-width", type=float, default=DEFAULT_BAND_WIDTH, help="comparison half-width in reference units")
     parser.add_argument("--title", help="name this run (defaults to FUND historical replay)")
     args = parser.parse_args()
-    if args.strategies is None:
-        args.strategies = list(STRATEGIES)
-    elif len(args.strategies) != len(set(args.strategies)):
-        parser.error("--strategies contains duplicate names")
     try:
         from benchmark.runs import save_run
 
+        args.strategies = selected_strategies(args.strategies)
         path = save_run(args, replay)
         print(f"Saved comparison to {path / 'strategy_comparison.csv'}")
     except (OSError, ValueError) as error:

@@ -1,72 +1,179 @@
-"""Daily exercise and hedge targets for a close-monitored knock-out put."""
+"""Close-monitored put, exercise boundary, and hedge moments on a spot/variance grid."""
 
-from math import ceil, exp, nextafter, sqrt
+from bisect import bisect_right
+from functools import cached_property
+from math import exp, nextafter
 
+import numpy as np
+from scipy.sparse import csr_matrix
 
 GRID_STEP = 0.25
-SESSIONS_PER_YEAR = 252
-PROBABILITIES = (1 / 6, 2 / 3, 1 / 6)
+VARIANCE_NODES = 81
+
+
+def bracket(axis, x):
+    hi = np.clip(np.searchsorted(axis, x, side="right"), 1, len(axis) - 1)
+    return hi - 1, np.clip((x - axis[hi - 1]) / (axis[hi] - axis[hi - 1]), 0, 1)
+
+
+class SurfaceGrid:
+    def __init__(self, prices, variances):
+        self.prices = np.asarray(prices)
+        self.variances = np.asarray(variances)
+        self.spot = np.tile(self.prices, len(self.variances))
+        self.variance = np.repeat(self.variances, len(self.prices))
+
+    def stencil(self, spot, variance):
+        i, x = bracket(self.prices, spot)
+        j, y = bracket(self.variances, variance)
+        n = len(self.prices)
+        lower = j * n + i
+        return (
+            (lower, (1 - x) * (1 - y)),
+            (lower + 1, x * (1 - y)),
+            (lower + n, (1 - x) * y),
+            (lower + n + 1, x * y),
+        )
+
+    def at(self, surface, spot, variance):
+        if np.ndim(spot) or np.ndim(variance):
+            i, x = bracket(self.prices, spot)
+            j, y = bracket(self.variances, variance)
+            n = len(self.prices)
+            k = j * n + i
+            extra = (None,) * (surface.ndim - 1)
+            x = np.asarray(x)[(Ellipsis,) + extra]
+            y = np.asarray(y)[(Ellipsis,) + extra]
+            lower = surface[k] + x * (surface[k + 1] - surface[k])
+            upper = surface[k + n] + x * (surface[k + n + 1] - surface[k + n])
+            return lower + y * (upper - lower)
+
+        # Scalar path queries are frequent; binary search avoids allocating NumPy arrays.
+        def location(axis, value):
+            i = max(0, min(bisect_right(axis, value) - 1, len(axis) - 2))
+            return i, min(1.0, max(0.0, (value - axis[i]) / (axis[i + 1] - axis[i])))
+
+        i, x = location(self.prices, spot)
+        j, y = location(self.variances, variance)
+        n = len(self.prices)
+        k = j * n + i
+        lower = surface[k] + x * (surface[k + 1] - surface[k])
+        upper = surface[k + n] + x * (surface[k + n + 1] - surface[k + n])
+        return lower + y * (upper - lower)
+
+
+class Transition:
+    """All destinations from a grid's nodes for one calendar interval."""
+
+    def __init__(self, market, grid, dt, rate):
+        self.discount = exp(-rate * dt)
+        self.with_distribution = exp(market.distribution_yield * dt)
+        shocks, self.weights = market.quadrature
+        self.spots = grid.spot[:, None] * market.price_factors(grid.variance, dt, rate)
+        surprises = np.sqrt(grid.variance[:, None]) * shocks
+        self.variances = market.next_variance(grid.variance[:, None], surprises)
+        self.stencil = grid.stencil(self.spots, self.variances)
+        self.gains = self.spots * self.with_distribution - grid.spot[:, None] / self.discount
+        self.gain_variance = self.gains**2 @ self.weights
+
+    def interpolate(self, values):
+        return sum(w * values[i] for i, w in self.stencil)
+
+    def live_operator(self, live):
+        """Sparse weighted interpolation to propagate several holding costs at once."""
+        count = len(self.spots)
+        corners = len(self.stencil)
+        index_dtype = np.int32 if corners * live.size <= np.iinfo(np.int32).max else np.int64
+        offsets = np.empty(count + 1, dtype=index_dtype)
+        offsets[0] = 0
+        np.cumsum(corners * np.count_nonzero(live, axis=1), out=offsets[1:])
+        probabilities = np.broadcast_to(self.weights, live.shape)[live]
+        indices = np.empty((len(probabilities), corners), dtype=index_dtype)
+        data = np.empty(indices.shape)
+        for corner, (destination, weight) in enumerate(self.stencil):
+            indices[:, corner] = destination[live]
+            data[:, corner] = weight[live] * probabilities
+        # CSR multiplication sums repeated destinations in each row directly.
+        return csr_matrix((data.ravel(), indices.ravel(), offsets), shape=(count, count))
 
 
 class PutModel:
-    def __init__(self, contract, sessions, volatility, distribution_yield, rate):
+    """Price the holder's put and optionally tabulate moments for hedge decisions."""
+
+    def __init__(self, contract, intervals, market, rate, *, variance_nodes=VARIANCE_NODES, hedge_moments=True):
         self.contract = contract
-        growth = exp(rate / SESSIONS_PER_YEAR)
-        self.discount = 1 / growth
-        # A fraction of each next close is distributed, so price + cash earns r on average.
-        self.with_distribution = exp(distribution_yield / SESSIONS_PER_YEAR)
-        spread = volatility * sqrt(3 / SESSIONS_PER_YEAR)
-        if spread < 0 or spread >= growth:
-            raise ValueError("Volatility must give positive daily fund prices")
-        self.price_factors = tuple(
-            (growth + shock) / self.with_distribution for shock in (-spread, 0, spread)
-        )
+        self.market = market
+        self.rate = rate
+        self.intervals = np.asarray(intervals)
+        self.sessions = len(intervals)
+        self.discounts = np.exp(-rate * np.r_[0.0, self.intervals.cumsum()])
+        prices = np.r_[np.arange(0, contract.barrier, GRID_STEP), nextafter(contract.barrier, 0)]
+        floor = min(market.initial_variance, market.omega / max(1e-12, 1 - market.beta))
+        ceiling = max(4 * market.peak_variance, floor * 2)
+        variances = np.unique(np.r_[np.geomspace(floor, ceiling, variance_nodes), market.initial_variance])
+        self.grid = SurfaceGrid(prices, variances)
+        self.steps = {dt: Transition(market, self.grid, dt, rate) for dt in set(intervals)}
+        shape = (self.sessions + 1, len(self.grid.spot))
+        self.continuation = np.zeros(shape)
+        self.betas = np.zeros(shape) if hedge_moments else None
+        self.exit_notionals = np.zeros(shape) if hedge_moments else None
+        self.liability_variances = np.zeros(shape) if hedge_moments else None
+        for day in reversed(range(self.sessions)):
+            step = self.step(day)
+            liability, live = self.destinations(day, step)
+            expected = liability @ step.weights
+            self.continuation[day] = step.discount * expected
+            if not hedge_moments:
+                continue
+            centered = liability - expected[:, None]
+            covariance = (step.gains * centered) @ step.weights
+            self.betas[day] = np.divide(
+                covariance, step.gain_variance, out=np.zeros_like(covariance), where=step.gain_variance > 0
+            )
+            self.liability_variances[day] = centered**2 @ step.weights
+            self.exit_notionals[day] = step.discount * ((~live * step.spots) @ step.weights)
 
-        # The last node is still alive. At or above the barrier the value jumps to zero.
-        self.grid = [i * GRID_STEP for i in range(ceil(contract.barrier / GRID_STEP))]
-        self.grid.append(nextafter(contract.barrier, 0.0))
-        self.continuation = [[0.0] * len(self.grid)]  # At expiry only intrinsic value remains.
-        for remaining in range(1, sessions + 1):
-            row = [
-                self.discount * sum(
-                    p * self.value(remaining - 1, level * factor)
-                    for p, factor in zip(PROBABILITIES, self.price_factors)
-                )
-                for level in self.grid
-            ]
-            self.continuation.append(row)
+    @cached_property
+    def dp_action_costs(self):
+        from .hedg_strategies import DPHedge
 
-    def continuation_value(self, remaining, level):
-        """Linear interpolation between two live grid points."""
-        i = min(int(level / GRID_STEP), len(self.grid) - 2)
-        weight = (level - self.grid[i]) / (self.grid[i + 1] - self.grid[i])
-        row = self.continuation[remaining]
-        return row[i] + weight * (row[i + 1] - row[i])
+        return DPHedge.action_cost_table(self)
 
-    def value(self, remaining, level):
-        if level >= self.contract.barrier:
-            return 0.0
-        return max(self.contract.strike - level, self.continuation_value(remaining, level))
+    @property
+    def dp_hedge(self):
+        from .hedg_strategies import DPHedge
+
+        return DPHedge(self)
+
+    def step(self, day):
+        return self.steps[self.intervals[day]]
+
+    def destinations(self, day, step):
+        continuation = step.interpolate(self.continuation[day + 1])
+        return self.claim_and_survival(day, step.spots, continuation)
+
+    def claim_and_survival(self, day, spots, continuation):
+        intrinsic = self.contract.strike - spots
+        alive = spots < self.contract.barrier
+        live = alive & (day + 1 < self.sessions) & ((intrinsic <= 0) | (intrinsic < continuation))
+        return np.where(alive, np.maximum(intrinsic, continuation), 0.0), live
+
+    def value(self, day, level, variance):
+        value = np.maximum(self.contract.strike - level, self.grid.at(self.continuation[day], level, variance))
+        if np.ndim(level):
+            return np.where(level >= self.contract.barrier, 0.0, value)
+        return 0.0 if level >= self.contract.barrier else value
 
     def exercise(self, state):
-        return self.exercise_at(state.sessions_left, state.levels[-1])
+        day = self.sessions - state.sessions_left
+        spot = state.levels[-1]
+        payoff = self.contract.strike - spot
+        return payoff > 0 and payoff >= self.grid.at(self.continuation[day], spot, state.variance)
 
-    def exercise_at(self, remaining, level):
-        payoff = self.contract.strike - level
-        return payoff > 0 and payoff >= self.continuation_value(remaining, level)
+    def delta(self, day, level, variance):
+        lo = np.maximum(0.0, level - GRID_STEP)
+        hi = np.minimum(self.grid.prices[-1], level + GRID_STEP)
+        return (self.value(day, hi, variance) - self.value(day, lo, variance)) / (hi - lo)
 
-    def delta(self, remaining, level):
-        low = max(0.0, level - GRID_STEP)
-        high = min(self.grid[-1], level + GRID_STEP)
-        return (self.value(remaining, high) - self.value(remaining, low)) / (high - low)
-
-    def minimum_variance(self, remaining, level):
-        low = level * self.price_factors[0]
-        high = level * self.price_factors[2]
-        if low == high:
-            return 0.0
-        # The middle gain equals its mean and both tails have the same probability.
-        # Cov(liability, gain) / Var(gain) therefore reduces to this two-tail slope.
-        liability_change = self.value(remaining - 1, high) - self.value(remaining - 1, low)
-        gain_change = (high - low) * self.with_distribution
-        return liability_change / gain_change
+    def minimum_variance(self, day, level, variance):
+        return self.grid.at(self.betas[day], level, variance)

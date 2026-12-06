@@ -1,3 +1,4 @@
+from datetime import date
 import csv
 import hashlib
 import json
@@ -12,6 +13,9 @@ from tempfile import TemporaryDirectory
 
 from benchmark.backtest_hedges import compare_hedges, load_bars
 from benchmark.combined_book import read_hedges
+
+
+from test.fixtures import daily_prices
 
 
 FUNDS = ("VTI", "GLD", "XLK")
@@ -43,7 +47,7 @@ class CombinedBookTests(unittest.TestCase):
             with (self.data / f"{fund.lower()}.csv").open("w", newline="") as output:
                 writer = csv.writer(output)
                 writer.writerow(["date", "close"])
-                writer.writerows((f"{year}-12-31", 100 + year % 4) for year in range(first, 2020))
+                writer.writerows(daily_prices(date(first, 12, 31), date(2019, 12, 31)))
                 writer.writerows(zip(dates, prices))
         self.config = self.root / "choices.json"
         self.config.write_bytes(b'{\r\n  "VTI":{"strategy":"fixed_short"},'

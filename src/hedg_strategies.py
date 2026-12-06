@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from typing import Optional
 
 import numpy as np
 
@@ -7,7 +8,6 @@ from .constants import (
     EIGHTH_SHORT_UNITS, RISK_AVERSION, SHORT_UNITS, START_LEVEL, TRADING_FEE,
     WEEKLY_REVIEW_SESSIONS, Contract,
 )
-from .pricing import PROBABILITIES
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,10 @@ class State:
     levels: tuple[float, ...]  # From inception through this close, inclusive.
     sessions_left: int
     contract: Contract
+    variance: float | None
+    cash: Optional[float] = None  # After interest and distributions, before today's trade.
+    discount: float = 1.0  # Discount from this close to inception.
+    opening_variance: float | None = None
 
 
 def unhedged(state: State, position: float) -> float:
@@ -37,16 +41,16 @@ def hold_to_expiry(state: State) -> bool:
 
 def band_position(position, target, width):
     """Stay inside the band, or trade just far enough to reach its nearest edge."""
-    return min(max(position, target - width), target + width)
+    return np.minimum(np.maximum(position, target - width), target + width)
 
 
 def delta_band(state, position, *, model, width):
-    target = model.delta(state.sessions_left, state.levels[-1])
+    target = model.delta(model.sessions - state.sessions_left, state.levels[-1], state.variance)
     return band_position(position, target, width)
 
 
 def minimum_variance_band(state, position, *, model, width):
-    target = model.minimum_variance(state.sessions_left, state.levels[-1])
+    target = model.minimum_variance(model.sessions - state.sessions_left, state.levels[-1], state.variance)
     return band_position(position, target, width)
 
 
@@ -61,7 +65,7 @@ def adaptive_delta_band(state, position, *, model, width):
     elapsed = len(state.levels) - 1
     elapsed_fraction = elapsed / (elapsed + state.sessions_left)
     proximity = (state.levels[-1] - START_LEVEL) / (state.contract.barrier - START_LEVEL)
-    width *= 1 + elapsed_fraction + min(max(proximity, 0.0), 1.0)
+    width *= 1 + elapsed_fraction + np.clip(proximity, 0.0, 1.0)
     return delta_band(state, position, model=model, width=width)
 
 
@@ -71,51 +75,43 @@ class DPHedge:
     holdings = np.linspace(0, -1, 9)
 
     def __init__(self, model):
-        self.grid = np.asarray(model.grid)
-        sessions = len(model.continuation) - 1
-        self.discounts = model.discount ** np.arange(sessions + 1)
-        # Each entry excludes the fee to change from the incoming position.
-        self.action_costs = np.empty((sessions, len(self.grid), len(self.holdings)))
-        next_levels = np.outer(model.price_factors, self.grid)
-        gains = next_levels * model.with_distribution - self.grid / model.discount
-        turnover = np.abs(self.holdings[:, None] - self.holdings)
+        self.model = model
+        self.action_costs = model.dp_action_costs
 
-        for day in reversed(range(sessions)):
-            remaining = sessions - day - 1
-            discount = self.discounts[day + 1]
-            liabilities = np.array([[model.value(remaining, s) for s in branch]
-                                    for branch in next_levels])
-            # Center across the three possible closes at each price and holding.
-            errors = discount * (gains[:, :, None] * self.holdings - liabilities[:, :, None])
-            errors -= np.average(errors, axis=0, weights=PROBABILITIES)
-            costs = RISK_AVERSION / 2 * np.average(errors**2, axis=0, weights=PROBABILITIES)
-
-            for probability, levels in zip(PROBABILITIES, next_levels):
-                unit_fees = TRADING_FEE * discount * levels
-                future = unit_fees[:, None] * np.abs(self.holdings)
-                if remaining:
-                    live = np.array([s < model.contract.barrier and not model.exercise_at(remaining, s)
-                                     for s in levels])
-                    # At each live close choose a new holding, paying for the change.
-                    next_costs = self._interpolate(day + 1, levels[live])
-                    trades = unit_fees[live, None, None] * turnover
-                    future[live] = (trades + next_costs[:, None, :]).min(axis=2)
-                costs += probability * future
-            self.action_costs[day] = costs
-
-    def _interpolate(self, day, level):
-        """Interpolate all candidate costs together at one or more live prices."""
-        upper = np.clip(self.grid.searchsorted(level, side="right"), 1, len(self.grid) - 1)
-        lower = upper - 1
-        weight = (level - self.grid[lower]) / (self.grid[upper] - self.grid[lower])
-        costs = self.action_costs[day]
-        return costs[lower] + weight[..., None] * (costs[upper] - costs[lower])
+    @classmethod
+    def action_cost_table(cls, model):
+        grid = model.grid
+        holdings = cls.holdings
+        turnover = np.abs(holdings[:, None] - holdings)
+        action_costs = np.empty((model.sessions, len(grid.spot), len(holdings)))
+        future = np.zeros_like(action_costs[0])
+        for day in reversed(range(model.sessions)):
+            step = model.step(day)
+            discount = model.discounts[day+1]
+            covariance = model.betas[day] * step.gain_variance
+            error_var = (step.gain_variance[:, None] * holdings**2 - 2*covariance[:, None]*holdings
+                         + model.liability_variances[day, :, None])
+            costs = RISK_AVERSION / 2 * discount**2 * error_var
+            costs += (TRADING_FEE * model.discounts[day] * model.exit_notionals[day, :, None]
+                      * np.abs(holdings))
+            if day+1 < model.sessions:
+                _, live = model.destinations(day, step)
+                costs += step.live_operator(live) @ future
+            action_costs[day] = costs
+            fees = TRADING_FEE * model.discounts[day] * grid.spot
+            future = (costs[:, None, :] + fees[:, None, None] * turnover).min(axis=2)
+        return action_costs
 
     def __call__(self, state, position):
-        day = len(state.levels) - 1
+        day = self.model.sessions - state.sessions_left
         level = state.levels[-1]
-        trade_sizes = np.abs(self.holdings - position)
-        scores = self._interpolate(day, level) + TRADING_FEE * self.discounts[day] * level * trade_sizes
-        # Primary key is score, then turnover, then absolute position.
-        best = np.lexsort((np.abs(self.holdings), trade_sizes, scores))[0]
-        return float(self.holdings[best])
+        costs = self.model.grid.at(self.action_costs[day], level, state.variance)
+        fee = TRADING_FEE * self.model.discounts[day] * level
+        return self.holdings[self.best_action(costs, position, fee)]
+
+    def best_action(self, costs, position, fee):
+        trade_sizes = np.abs(self.holdings - np.asarray(position)[..., None])
+        scores = costs + np.asarray(fee)[..., None] * trade_sizes
+        sizes = np.broadcast_to(trade_sizes, scores.shape)
+        magnitudes = np.broadcast_to(abs(self.holdings), scores.shape)
+        return np.lexsort((magnitudes, sizes, scores), axis=-1)[..., 0]

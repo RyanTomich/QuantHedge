@@ -11,6 +11,9 @@ from statistics import mean, pstdev, quantiles
 from tempfile import TemporaryDirectory
 
 
+from test.fixtures import calibration_rows
+
+
 class BenchmarkRunTests(unittest.TestCase):
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -24,8 +27,7 @@ class BenchmarkRunTests(unittest.TestCase):
         with self.history.open("w", newline="") as source:
             prices = csv.writer(source)
             prices.writerow(["date", "close"])
-            for year, close in enumerate([98, 100, 105, 94, 100, 103], start=2014):
-                prices.writerow([f"{year}-12-31", close])
+            prices.writerows(calibration_rows())
             prices.writerows([
                 ("2020-01-02", 100), ("2020-01-03", 78), ("2020-01-06", 95),
                 ("2020-12-31", 101), ("2021-01-04", 100), ("2021-01-05", 114),
@@ -63,7 +65,7 @@ class BenchmarkRunTests(unittest.TestCase):
         snapshot = first / "snapshot"
         expected_sources = {"benchmark/backtest_hedges.py", "benchmark/runs.py",
                             "benchmark/requirements.txt", "src/pricing.py",
-                            "src/hedg_strategies.py", "src/constants.py"}
+                            "src/hedg_strategies.py", "src/constants.py", "src/market.py", "src/scenarios.py"}
         files = {p.relative_to(snapshot).as_posix() for p in snapshot.rglob("*") if p.is_file()}
         self.assertEqual(files, expected_sources | {"run.json"})
         for name in expected_sources:
@@ -124,7 +126,7 @@ class BenchmarkRunTests(unittest.TestCase):
         self.assertEqual(set(self.runs.iterdir()), completed)
 
     def test_one_window_one_strategy_and_two_empty_exits(self):
-        self.history.write_text("date,close\n" + "".join(f"{y}-12-31,100\n" for y in range(2014, 2020))
+        self.history.write_text("date,close\n" + "".join(f"{d},{p}\n" for d,p in calibration_rows())
                                 + "2020-01-02,100\n2020-01-03,100\n2020-01-06,100\n")
         self.run_cli("--strategies", "unhedged")
         run, = self.runs.iterdir()

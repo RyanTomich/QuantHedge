@@ -10,12 +10,17 @@ import numpy as np
 
 from src.constants import ANNUAL_RATE, CONTRACTS, START_LEVEL
 from src.pricing import PutModel
-from .backtest_hedges import DEFAULT_BAND_WIDTH, STRATEGIES, Bar, backtest, calibration, load_bars, years_before
+from src.scenarios import simulated_levels
+from .backtest_hedges import (
+    DEFAULT_BAND_WIDTH, STRATEGIES, Bar, backtest, add_strategy_argument, calibration,
+    load_bars, needs_hedge_moments, selected_strategies, years_before,
+)
 from .runs import SNAPSHOT_FILES, publish_run, run_destination, snapshot_sources, stage_input, summarize, write_csv
 
 
 TRADE_DATE = date(2026, 11, 19)
 MATURITY = date(2027, 11, 19)
+PATH_BATCH_SIZE = 96
 # Full NYSE closures during this contract. Early closes are trading sessions.
 CLOSURES = {
     date(2026, 11, 26), date(2026, 12, 25), date(2027, 1, 1), date(2027, 1, 18),
@@ -30,7 +35,11 @@ def contract_dates():
 
 
 def simulation_inputs(csv_path):
-    history = [bar for bar in load_bars(csv_path, 1) if bar.date <= TRADE_DATE]
+    return forward_calibration(load_bars(csv_path, 1))
+
+
+def forward_calibration(bars):
+    history = [bar for bar in bars if bar.date <= TRADE_DATE]
     if not history or history[-1].date != TRADE_DATE:
         raise ValueError(f"daily CSV needs the trade-date close on {TRADE_DATE}")
     if any(not isfinite(bar.close) or bar.close <= 0 or not isfinite(bar.distribution) for bar in history):
@@ -38,53 +47,80 @@ def simulation_inputs(csv_path):
     inputs = calibration(history)
     if inputs is None:
         raise ValueError("need five years of history through the trade-date close")
-    volatility, distribution_yield, _ = inputs
-    return volatility, distribution_yield
+    return inputs
 
 
-def simulate_paths(dates, volatility, distribution_yield, paths, rng):
-    """Yield ex-distribution closes and cash distributions in reference units."""
-    dt = np.array([(end - start).days / 365 for start, end in zip(dates, dates[1:])])
-    drift = (ANNUAL_RATE - distribution_yield - volatility**2 / 2) * dt
-    scale = volatility * np.sqrt(dt)
-    payout_fraction = np.expm1(distribution_yield * dt)
-    for _ in range(paths):
-        log_returns = drift + scale * rng.standard_normal(len(dt))
-        closes = START_LEVEL * np.exp(np.cumsum(log_returns))
-        bars = [Bar(dates[0], START_LEVEL)]
-        bars.extend(Bar(day, float(close), float(payout))
-                    for day, close, payout in zip(dates[1:], closes, closes * payout_fraction))
-        yield bars
+class FundPath:
+    """Map independent or copula-supplied uniforms to the calibrated discrete marginal."""
+
+    def __init__(self, dates, market):
+        self.dates = dates
+        self.market = market
+        self.intervals = np.array([(end-start).days / 365 for start, end in zip(dates, dates[1:])])
+        self.payout = np.expm1(market.distribution_yield * self.intervals)
+
+    def bars(self, uniforms):
+        market = self.market
+        indices = np.searchsorted(market.cumulative_weights, uniforms, side="left")
+        nodes, _ = market.quadrature
+        variance = market.initial_variance
+        level = START_LEVEL
+        bars = [Bar(self.dates[0], level, variance=variance)]
+        for day, dt, payout, index in zip(self.dates[1:], self.intervals, self.payout, indices, strict=True):
+            level *= market.price_factors(variance, dt, ANNUAL_RATE)[index]
+            variance = market.next_variance(variance, np.sqrt(variance) * nodes[index])
+            bars.append(Bar(day, level, level*payout, variance=variance))
+        return bars
+
+    def batch_bars(self, uniforms):
+        """Advance a batch together by date, then emit the paths in draw order."""
+        closes, variances = simulated_levels(self.market, self.intervals, ANNUAL_RATE, uniforms)
+        distributions = np.empty_like(closes)
+        distributions[0] = 0.0
+        np.multiply(closes[1:], self.payout[:, None], out=distributions[1:])
+        for prices, payments, forecasts in zip(closes.T, distributions.T, variances.T):
+            yield [Bar(day, price, payment, variance=forecast)
+                   for day, price, payment, forecast in zip(self.dates, prices, payments, forecasts)]
 
 
-def save_simulation(fund, csv_path, paths, seed):
+def simulate_paths(dates, market, paths, rng):
+    generator = FundPath(dates, market)
+    for start in range(0, paths, PATH_BATCH_SIZE):
+        count = min(PATH_BATCH_SIZE, paths - start)
+        yield from generator.batch_bars(rng.random((count, len(dates) - 1)))
+
+
+def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
     if paths < 1 or seed < 0:
         raise ValueError("paths must be positive and seed must be nonnegative")
+    names = selected_strategies(strategies)
     started = datetime.now(timezone.utc)
     destination = run_destination(f"{fund} Monte Carlo", started, subdirectory="simulation")
     sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/simulate_hedges.py"))
     with TemporaryDirectory() as temporary:
         staged = Path(temporary) / "input.csv"
         fingerprint = stage_input(csv_path, staged)
-        volatility, distribution_yield = simulation_inputs(staged)
+        market = simulation_inputs(staged)
 
     dates = contract_dates()
     sessions = len(dates) - 1
     contract = CONTRACTS[fund]
-    model = PutModel(contract, sessions, volatility, distribution_yield, ANNUAL_RATE)
-    strategies = {name: build(model, DEFAULT_BAND_WIDTH) for name, build in STRATEGIES.items()}
-    outcomes = {name: [] for name in strategies}
+    model = PutModel(
+        contract, FundPath(dates, market).intervals, market, ANNUAL_RATE, hedge_moments=needs_hedge_moments(names)
+    )
+    policies = {name: STRATEGIES[name](model, DEFAULT_BAND_WIDTH) for name in names}
+    outcomes = {name: [] for name in names}
     rng = np.random.default_rng(seed)
-    for bars in simulate_paths(dates, volatility, distribution_yield, paths, rng):
-        for name, strategy in strategies.items():
-            outcomes[name].append(backtest(bars, contract, strategy, exercise=model.exercise))
+    for bars in simulate_paths(dates, market, paths, rng):
+        for name, policy in policies.items():
+            outcomes[name].append(backtest(bars, contract, policy, exercise=model.exercise))
 
     settings = {
-        **fingerprint, "study": "Monte Carlo GBM", "fund": fund, "paths": paths, "seed": seed,
+        **fingerprint, "study": "Geometric GARCH Monte Carlo", "fund": fund, "paths": paths, "seed": seed,
         "trade_date": TRADE_DATE.isoformat(), "maturity": MATURITY.isoformat(), "sessions": sessions,
-        "volatility_since": years_before(TRADE_DATE, 5).isoformat(), "volatility": volatility,
-        "yield_since": years_before(TRADE_DATE, 1).isoformat(), "distribution_yield": distribution_yield,
-        "annual_rate": ANNUAL_RATE, "strategies": list(strategies), "band_width": DEFAULT_BAND_WIDTH,
+        "volatility_since": years_before(TRADE_DATE, 5).isoformat(), **market.summary(),
+        "yield_since": years_before(TRADE_DATE, 1).isoformat(),
+        "annual_rate": ANNUAL_RATE, "strategies": names, "band_width": DEFAULT_BAND_WIDTH,
         "exercise_rule": "positive payoff >= modeled continuation", "started_at": started.isoformat(),
     }
     summary = [
@@ -108,9 +144,10 @@ def main():
     parser.add_argument("csv", help="daily fund history for calibration")
     parser.add_argument("--paths", type=int, default=10_000, help="number of independent paths (default 10000)")
     parser.add_argument("--seed", type=int, default=42, help="random seed (default 42)")
+    add_strategy_argument(parser)
     args = parser.parse_args()
     try:
-        run = save_simulation(args.fund, args.csv, args.paths, args.seed)
+        run = save_simulation(args.fund, args.csv, args.paths, args.seed, strategies=args.strategies)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Saved comparison to {run / 'strategy_comparison.csv'}")

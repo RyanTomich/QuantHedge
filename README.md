@@ -1,10 +1,10 @@
 # QuantHedge
 
-A Python backtest for a bank hedging one short put. Backtests use NumPy. Figure generation also uses Matplotlib.
+A Python backtest for a bank hedging one short put. Backtests use NumPy, SciPy, and arch. Figure generation also uses Matplotlib.
 
 ## Run a historical backtest
 
-From the repository root, set up a Python 3.9+ environment (3.12+ if downloading data). With the fund histories in `data/`, run the VTI replay.
+From the repository root, set up a Python 3.10+ environment (3.12+ if downloading data). With the fund histories in `data/`, run the VTI replay.
 
 ```sh
 python3 -m venv .venv
@@ -19,13 +19,17 @@ Each rolling window starts at a reference level of 100 and spans 251 trading int
 
 ## Run a forward simulation
 
-From the same environment, run all eight hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
+From the same environment, run the eight default hedges on 10,000 independent paths for one fund. The default seed is 42. Use `--paths` and `--seed` to change either setting.
 
 ```sh
 python -m benchmark.simulate_hedges VTI data/vti.csv
 ```
 
-Each path starts at 100 on November 19, 2026 and ends at the November 19, 2027 close. The simulation uses geometric Brownian motion with constant volatility estimated from five years of daily total returns through the trade date. The annual distribution yield is the previous twelve months' distributions divided by the trade-date close. Across each interval, the model pays a fraction of the new close as cash so the fund's expected total return earns the stipulated 3.71% rate. Price movements, distributions, and account interest use actual calendar days divided by 365. The 251 intervals follow the [NYSE session calendar](https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/default.aspx).
+To build and replay only selected hedges, use `--strategies`. For example, `python -m benchmark.simulate_hedges VTI data/vti.csv --paths 100 --strategies unhedged delta_band` compares two hedges on the same 100 paths. The comparison CSV ranks the selected strategies by objective.
+
+Each path starts at 100 on November 19, 2026 and ends at the November 19, 2027 close. Five years of daily log total returns through that close jointly fit a GARCH-in-Mean return and a GJR-GARCH(1,1) variance with standardized Student-t innovations. The historical conditional mean is an intercept plus a fitted multiple of next-session variance. The joint fit bounds the variance-in-mean coefficient at ±5 in decimal units. At 10% daily volatility the variance contribution to expected log return is at most 5% in magnitude. A return surprise updates variance once per trading session, with a separately fitted coefficient for negative surprises. The run snapshot records coefficients in decimal daily units and the one-session real-world mean log-return forecast.
+
+Forward prices compound geometrically. Both simulation and pricing use the same 32 weighted shocks, obtained by integrating the fitted t density through ±8 standardized units and rescaling to unit variance. Exponentiating an unrestricted t shock has infinite mean. For each variance state the code divides exponential growth by its weighted mean, then applies the stipulated 3.71% carry. The cash distribution is a fraction of the next close based on the prior twelve months’ distributions divided by the trade-date close. This gives the required expected total growth on every interval. Cash and distributions accrue on actual days divided by 365, including weekends. The 251 intervals follow the [NYSE session calendar](https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/default.aspx).
 
 All hedges see the same closes and use the existing daily put model for hedge targets and holder exercise. Under `runs/simulation/`, each run saves `strategy_comparison.csv` ranked by lowest objective L. Compare mean fees, discounted P&L, its standard deviation, and mean P&L in the worst 5% of paths to see what each hedge costs and protects. The required premium equals the paid premium plus L. Match strategies by `path_id` in `path_outcomes.csv` to inspect a particular outcome. The snapshot records the seed, calibration inputs, data fingerprint, and code.
 
@@ -41,7 +45,7 @@ python3 -m benchmark.backtest_hedges VTI data/vti.csv --title "VTI baseline"
 
 - `strategy_comparison.csv` gives each strategy's fees, mean and standard deviation of discounted P&L (W), objective L, paid and historical required premiums, loss frequency, fifth percentile of W, and mean W of the worst 5% of windows. L is −mean(W) + 0.1 × variance(W), and the historical required premium is the paid premium plus L. The percentile uses linear interpolation. The tail mean takes the lowest 5% of observations, rounding the count up.
 - `window_outcomes.csv` gives the contract start and settlement dates, exit reason, fees, W, and premium-excluded P&L (X = W − P) for each strategy and window. Both CSVs include the fund, horizon, sample dates, exercise rule, and strategy settings. Monetary columns are in dollars per contract.
-- `snapshot/` holds the calculation code and dependency requirements. Its `run.json` records the settings, annual calibrations, start time, Python and NumPy versions, and input CSV path and SHA-256 checksum.
+- `snapshot/` holds the calculation code and dependency requirements. Its `run.json` records the settings, annual calibrations, start time, Python, NumPy, SciPy and arch versions, and input CSV path and SHA-256 checksum.
 
 ## Generate report figures
 
@@ -62,7 +66,7 @@ New plots should use `save_figures` with a drawing function, a width constant, a
 
 ## Choose strategies
 
-Omit `--strategies` to run all eight policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four band policies are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
+Omit `--strategies` to run the eight default policies. The fixed shorts hold 0.25 units short (`fixed_short`) or 0.125 units short (`fixed_eighth_short`) from inception to settlement. The four policies with a configurable band are `delta_band`, `minimum_variance_band`, `adaptive_delta_band`, and `weekly_minimum_variance_band`. Use `unhedged` for cash only. To choose a subset, pass the names in the order you want the results.
 
 ```sh
 python3 -m benchmark.backtest_hedges VTI data/vti.csv --strategies fixed_short fixed_eighth_short
@@ -75,9 +79,9 @@ Use `GLD data/gld.csv` or `XLK data/xlk.csv` for the other funds. Every selectio
 
 The dynamic programming hedge (`dp_hedge`) works backward from expiry on the same price grid. At each live close it chooses from nine positions, from zero to one unit short in steps of 0.125. It minimizes expected trading fees, including liquidation, plus the sum of one-session hedge-error variance penalties, with all cash flows discounted to inception. The backtest reports the strategy’s realized terminal mean–variance score alongside the other hedges.
 
-The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point grid, three outcomes per session and 252 equal steps per year. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
+The holder exercises at the first eligible close with positive intrinsic value at least as large as modeled continuation value. The put model uses a 0.25-point spot grid and 81 logarithmically spaced variance nodes plus the calibration forecast. Continuation values use bilinear interpolation with endpoint variance values outside the grid. Forward policy tables use the contract calendar. Historical policy tables use 252 equal carry intervals per year so windows in one calibration cohort can share a policy. It checks knock-out at each close. Delta uses neighboring live values. The minimum-variance target is the slope of next-close liability on next-close fund gain including distributions.
 
-The replay records each start year's calibration and window count in `snapshot/run.json` and skips years without five years of prior history. At the last close of the previous year, it measures annualized volatility from five years of daily total returns and annual distribution yield from the last twelve months' cash distributions divided by that close. It freezes both estimates and the prevailing cash rate for that year's contracts. The model spreads distributions across sessions. The historical cash account uses actual distributions, dates, and rates.
+The replay records each start year's calibration and window count in `snapshot/run.json` and skips years without five years of prior history. At the last close of the previous year, it fits the joint return and variance model and estimates the annual distribution yield. Coefficients, yield and the policy cash rate are fixed for that cohort. The variance used at opening and each later hedge decision is filtered through the observed close. The model spreads distributions across sessions. The historical cash account uses actual distributions, dates, and rates.
 
 ## Replay the combined book
 
