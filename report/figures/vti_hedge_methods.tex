@@ -1,0 +1,44 @@
+% !TEX root = ../report.tex
+% Figure definitions used by the corresponding Methods subsections.
+\newcommand{\VTIWeeklyFigure}{%
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=5.5in]{figures/vti_method_weekly_minimum_variance.pdf}
+  \caption{Weekly minimum-variance band for the VTI put opened on 19 November 2026.
+  In (a), larger dots represent more probable next-close outcomes, and the fitted
+  slope gives a hedge target of 0.180 ETF units short. In (b), the shaded band
+  shows which inherited positions the bank keeps at a scheduled review.
+  Starting from zero, the bank sells 0.130 units to reach the near edge (diamond).}
+  \label{fig:vti-method-weekly}
+\end{figure}%
+}
+
+\newcommand{\VTISettlementFigure}{%
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=5.5in]{figures/vti_method_settlement_horizon.pdf}
+  \caption{Review timing and opening position for the VTI Settlement Horizon hedge.
+  In (a), a 10-session review interval gives the lowest required premium on 4,096 common training paths.
+  (b) The dashed curve accumulates hedge-error variance penalties while the put is
+  live. The solid curve adds the opening fee and the expected cost of liquidation
+  before or at the next review. Both curves omit the same constant. Fees reduce
+  the optimal opening sale from 0.193 to 0.096 ETF units (diamond).}
+  \label{fig:vti-method-settlement}
+\end{figure}%
+}
+
+\newcommand{\VTIRolloutFigure}{%
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=5.5in]{figures/vti_method_terminal_rollout.pdf}
+  \caption{Terminal Rollout compares nine opening sales for the VTI put. In (a), for each candidate sale,
+  the bank projects discounted wealth after fees, closing the hedge at settlement
+  and otherwise following the dynamic programming (DP) hedge from the next close.
+  Points and whiskers show the mean and one standard deviation in either direction.
+  The target is \$5 above the DP hedge's opening expectation of final wealth.
+  (b) Adding the variance to the squared gap between mean wealth and target gives
+  a minimum expected loss of 27.87 dollars squared at a sale of 0.125 ETF units
+  (diamond), versus 27.97 if the bank stays flat.}
+  \label{fig:vti-method-rollout}
+\end{figure}%
+}

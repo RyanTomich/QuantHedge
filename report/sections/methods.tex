@@ -1,23 +1,24 @@
 % !TEX root = ../report.tex
 \section{Methods}
+\input{figures/vti_hedge_methods}
 
 We compare one strategy from each of five hedge families on the same knock-out put for
-each ETF. The Fixed Delta Band represents delta-band hedges and trades only when the
+each ETF. The \textit{Fixed Delta Band} represents delta-band hedges and trades only when the
 current holding falls outside a fixed band around the put's delta. For minimum-variance
-bands, the Weekly Minimum-Variance Band reviews the holding at inception and every fifth
+bands, the \textit{Weekly Minimum-Variance Band} reviews the holding at inception and every fifth
 session, using the position that minimizes next-session hedge-error variance as its target.
-Terminal Rollout represents dynamic programming and terminal-risk hedges. It scores each
+\textit{Terminal Rollout} represents dynamic programming and terminal-risk hedges. It scores each
 possible trade today by how closely final wealth would track a target if the Dynamic
-Programming Hedge took over at the next close. For settlement-aware hedges, Settlement
-Horizon accounts for the expected fee to unwind the position if the put settles during
-a holding period whose length is chosen in training. The DP--Weekly Blend represents
+Programming Hedge took over at the next close. For settlement-aware hedges, \textit{Settlement
+Horizon} accounts for the expected fee to unwind the position if the put settles during
+a holding period whose length is chosen in training. The \textit{DP--Weekly Blend} represents
 blended hedges and holds the midpoint of the positions prescribed by the Dynamic
 Programming Hedge and the Weekly Minimum-Variance Band. Comparing the DP--Weekly Blend
 with both components on the same paths shows how combining their trades affects fees
 and terminal risk.
 
 \subsection{Contract and pricing objective}
-\todo{Set up the bank's short knock-out put on each ETF. Give the common opening level
+\todo{Set up the bank's short knoput on each ETF. Give the common opening level
 and strike, then tabulate each fund's barrier and offered premium $P$. Walk through a
 settlement close in order: check the barrier, apply the holder's exercise rule or expiry
 payoff, liquidate the ETF holding, and charge the fee.}
@@ -37,7 +38,8 @@ value traded, even on a knock-out.
 
 \begin{table}[H]
 \centering
-\caption{Knock-out barriers and opening premiums for one put per ETF.}\label{tab:contract-terms}
+\caption{Contract terms for one put per ETF. All three puts open at 100 with a strike of 85.
+XLK has the highest knock-out barrier and the largest offered premium.}\label{tab:contract-terms}
 \begin{tabular}{lrr}
 \toprule
 ETF & Barrier $B$ (points) & Premium $P$ (\$ per contract) \\
@@ -85,12 +87,6 @@ band from $-0.35$ to $-0.25$. From $-0.10$ units, the bank sells $0.15$ units to
 reach $-0.25$. At a reference level of 100, the fee is $0.005(100)(0.15)=\$0.075$.
 
 \subsection{Weekly Minimum-Variance Band}
-\todo{Derive the target for the Weekly Minimum-Variance Band as the covariance of the
-next-close liability and ETF gain divided by the variance of that gain. Include
-distributions in the ETF gain. Show how the 0.05-unit half-width applies at inception
-and every fifth session thereafter, and explain what happens to the holding if the put
-settles between reviews.}
-
 The Weekly Minimum-Variance Band targets the holding that minimizes the variance of
 the next session's hedge error. Let $Y_{t+1}$ be the put's value at the next close
 if it survives, or its payoff if it settles. Let $G_{t+1}=I_{t+1}+\delta_{t+1}-R_t I_t$
@@ -102,9 +98,18 @@ gives the target
 \[
   h_t^*=\frac{\operatorname{Cov}_t(Y_{t+1},G_{t+1})}{\operatorname{Var}_t(G_{t+1})}.
 \]
-At inception and every fifth session thereafter, the bank keeps its holding if it lies
-within $0.05$ units of this target and otherwise trades to the nearest edge. It holds
-that position between reviews and liquidates immediately if the put settles.
+Figure~\ref{fig:vti-method-weekly}(a) shows this ratio as the slope of a
+probability-weighted line through the next-close outcomes for the VTI put on
+19 November 2026. The negative slope means that a short ETF position offsets part
+of the increase in the bank's liability when the ETF falls. At inception and every
+fifth session thereafter, the bank keeps its holding if it lies within $0.05$ units
+of the target and otherwise trades to the nearest edge. Panel~(b) expresses the
+position in units short and shows how the band limits the opening sale.
+The bank holds its position between reviews and liquidates immediately
+if the put settles.
+
+\VTIWeeklyFigure
+\FloatBarrier
 
 \subsection{Dynamic Programming Hedge (reference)}
 \todo{Start with a single live close. Identify the inputs to the hedge decision: sessions
@@ -151,24 +156,40 @@ than $0.0625$ dollars. These local penalties determine the trades, while the com
 score $L$ evaluates the resulting distribution of final wealth.
 
 \subsection{Terminal Rollout}
-\todo{Explain how Terminal Rollout scores each holding today. If the bank takes that holding
-and follows the Dynamic Programming Hedge from the next close onward, where does discounted terminal
-wealth end up? Define the target $T$ fixed at inception from the Dynamic Programming Hedge's expected
-terminal wealth and the risk-aversion parameter. Show how current cash, the candidate
-trade fee, and the continuation moments under the Dynamic Programming Hedge produce a conditional mean $m_h$ and variance
-$v_h$ for each candidate holding $h$.}
+Terminal Rollout compares the final wealth that each of the nine candidate holdings
+would produce if the Dynamic Programming Hedge managed the account from the next
+live close. At inception the bank fixes a target $T=E_0[W_{\rm DP}]+1/\lambda$,
+where $W_{\rm DP}$ is discounted final wealth under the Dynamic Programming Hedge
+and $\lambda=0.2$ is the risk-aversion parameter. For each candidate $h$, the
+projection starts from current cash and ETF holdings, debits the fee for moving to
+$h$, and includes the payoff and liquidation fee at settlement.
+Figure~\ref{fig:vti-method-rollout} shows how the conditional mean $m_h$ and
+variance $v_h$ determine the expected squared distance from the target,
+$E_t[(W-T)^2\mid h]=(m_h-T)^2+v_h$. Staying flat and selling $1/8$ unit produce
+nearly identical mean wealth, but the sale reduces variance enough to give the
+lower score. The bank sells $0.125$ units and repeats the comparison at each
+subsequent live close using its updated account balance and the original target.
 
-\todo{Derive the action score $(m_h-T)^2+v_h$ from expected squared distance to $T$.
-Explain how two holdings with similar expected terminal wealth can receive different
-scores. Explain why Terminal Rollout executes the best current action and repeats
-the calculation at the next live close.}
+\VTIRolloutFigure
+\FloatBarrier
 
 \subsection{Settlement Horizon}
-\todo{Explain how Settlement Horizon compares review periods of 5, 10, and 21 sessions
-on 4,096 common training paths per calibration and freezes the period with the lowest
-required premium. At a review, show how the decision weighs hedge-error variance over
-the holding period, today's trade fee, and the expected liquidation fee. Trace the
-holding to the next review or earlier settlement.}
+Settlement Horizon first chooses how long to hold a position and then chooses how
+much to trade at each scheduled review. For each calibration, the bank compares
+review intervals of 5, 10, and 21 sessions on the same 4,096 training paths and
+retains the interval with the lowest required premium $P^*$.
+Figure~\ref{fig:vti-method-settlement} traces the VTI opening decision from
+interval selection to the first ETF trade. At a review, the bank compares candidate holdings by accumulating
+their one-session hedge-error variance penalties while the put survives through
+the interval. The bank adds
+the fee on today's change in position and the expected cost of liquidating the
+entire holding if the put settles by the next review. At inception, these fees
+roughly halve the sale implied by risk alone. The bank carries
+that position to session 10 if the put survives and closes it immediately upon
+earlier settlement.
+
+\VTISettlementFigure
+\FloatBarrier
 
 \subsection{DP--Weekly Blend}
 \todo{Show how the DP--Weekly Blend tracks the holdings of the Dynamic Programming Hedge

@@ -52,6 +52,19 @@ information available at the time of each decision.}
 
 \input{tables/backtest-comparison}
 
+\section{Historical book selections}
+\label{app:annual-choices}
+
+Table~\ref{tab:annual-book-choices} identifies the hedges held by each book for
+contracts opened in each year. Each calibration uses data available by the preceding
+year-end. Independent selection compares candidates on each ETF separately.
+Joint selection also accounts for dependence across the three legs. The configured
+book keeps the same leg choices throughout the replay. The opening count gives the
+number of matched three-contract books evaluated with that year's choices.
+
+\input{tables/annual-book-choices}
+\FloatBarrier
+
 \section{AI Use}
 \todo{Close the appendix with a disclosure of any AI assistance in preparing the report.
 Identify the tasks assisted and how the authors checked the work. Keep this disclosure separate
