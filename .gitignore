@@ -228,4 +228,5 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-/report/
+# Track the complete report directory.
+!/report/**

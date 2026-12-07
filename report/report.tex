@@ -1,0 +1,60 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{graphicx}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\DeclareGraphicsExtensions{.pdf}
+\lstdefinestyle{modelcode}{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    frame=single,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true
+}
+
+\newcommand{\rt}[1]{\textcolor{cyan}{(RT: #1)}}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{TODO:} #1}}
+\setlength{\parskip}{0.35em}
+
+\begin{document}
+
+\begin{center}
+    {\large\bfseries Hedging and Pricing Knock-Out Puts on VTI, GLD, and XLK}\\[20pt]
+    {\small Yuru Lin, Ryan Tomich, Moritz Wassermann}\\[5pt]
+    {\small 15.456 FE Project 2 \enspace | \enspace 11/23/2026}
+\end{center}
+
+\input{sections/executive-summary}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/references}
+
+\appendix
+\section{Historical data and estimation windows}
+\label{app:estimates}
+\todo{Group the historical inputs by fund and annual calibration cohort. Record the
+data source, observation window, and decision date for the return model, distribution
+yield, and book dependence estimates. Give the range of contract opening and final dates
+covered by each fit. Flag choices informed by later data so the reader can trace the
+information available at the time of each decision.}
+
+\input{tables/backtest-comparison}
+
+\section{AI Use}
+\todo{Close the appendix with a disclosure of any AI assistance in preparing the report.
+Identify the tasks assisted and how the authors checked the work. Keep this disclosure separate
+from the evidence for hedge performance.}
+
+\end{document}

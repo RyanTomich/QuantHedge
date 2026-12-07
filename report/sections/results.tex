@@ -1,0 +1,52 @@
+% !TEX root = ../report.tex
+\section{Results}
+
+\subsection{Forward simulation}
+\paragraph{Single-fund outcomes.}
+\todo{For VTI, GLD, and XLK, compare one named strategy from each family on the same
+simulated paths. Label the five rows Fixed Delta Band (delta-band hedges), Weekly
+Minimum-Variance Band (minimum-variance bands), Terminal Rollout (dynamic programming
+and terminal-risk hedges), Settlement Horizon (settlement-aware hedges), and DP--Weekly
+Blend (blended hedges). Include Cash Only and the Dynamic Programming Hedge as reference
+rows. Report mean fees $E[C]$, mean wealth $E[W]$, $\mathrm{SD}(W)$, $L$, and $P^*$
+in dollars per contract. Give $P$ once per fund and the cushion $P-P^*$ for the family
+representative with the lowest estimated required premium.}
+
+\todo{For the Fixed Delta Band, Weekly Minimum-Variance Band, Terminal Rollout,
+Settlement Horizon, and DP--Weekly Blend, report the paired difference in $P^*$ from
+the Dynamic Programming Hedge on each ETF and its 95\% Monte Carlo interval. Use the
+sign convention from Methods. Identify which intervals include zero. Use mean fees,
+mean wealth, and wealth variance to explain the ordering. For the DP--Weekly Blend,
+also compare fees and terminal risk with the Weekly Minimum-Variance Band.}
+
+\paragraph{Three-contract book.}
+\todo{On common joint evaluation paths, compare five books, each using one strategy
+across VTI, GLD, and XLK: Fixed Delta Band, Weekly Minimum-Variance Band, Terminal
+Rollout, Settlement Horizon, and DP--Weekly Blend. Report each book's required premium
+under Gaussian and Student-$t$ dependence and the cushion under the more expensive
+scenario. In a separate table, compare the configured, independently selected, and
+jointly selected books from the selection experiment. Name the strategy chosen for
+each ETF, give the scenario premiums and cushions, and report the paired interval for
+the change from independent to joint selection.}
+
+\subsection{Historical backtest}
+\paragraph{Single-fund outcomes.}
+\todo{On the same opening dates for each ETF, compare the Fixed Delta Band (delta-band
+hedges), Weekly Minimum-Variance Band (minimum-variance bands), Terminal Rollout
+(dynamic programming and terminal-risk hedges), Settlement Horizon (settlement-aware
+hedges), and DP--Weekly Blend (blended hedges). Give the opening-date range and number
+of completed overlapping contracts. Use the same fund order and reference rows as in
+the forward table. Report mean $X$, mean fees, mean $X$ in the worst 5\% of windows,
+and historical $P^*$. Give each named strategy's premium difference from the Dynamic
+Programming Hedge and identify any changes in the five-strategy ranking from simulation
+to replay.}
+
+\paragraph{Three-contract book.}
+\todo{On matched historical openings, compare the five books that use the Fixed Delta
+Band, Weekly Minimum-Variance Band, Terminal Rollout, Settlement Horizon, and DP--Weekly
+Blend, respectively, on all three ETFs. Report each historical $P^*$ and compare the
+ordering with the forward book table. For the separate selection experiment, report
+historical $P^*$ for the configured, independently selected, and jointly selected books
+and give the change in the mean and standard deviation of $W$ from independent to joint
+selection. Name the strategies used on each leg and account for changes at annual
+reselection.}

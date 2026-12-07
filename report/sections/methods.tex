@@ -1,0 +1,203 @@
+% !TEX root = ../report.tex
+\section{Methods}
+
+We compare one strategy from each of five hedge families on the same knock-out put for
+each ETF. The Fixed Delta Band represents delta-band hedges and trades only when the
+current holding falls outside a fixed band around the put's delta. For minimum-variance
+bands, the Weekly Minimum-Variance Band reviews the holding at inception and every fifth
+session, using the position that minimizes next-session hedge-error variance as its target.
+Terminal Rollout represents dynamic programming and terminal-risk hedges. It scores each
+possible trade today by how closely final wealth would track a target if the Dynamic
+Programming Hedge took over at the next close. For settlement-aware hedges, Settlement
+Horizon accounts for the expected fee to unwind the position if the put settles during
+a holding period whose length is chosen in training. The DP--Weekly Blend represents
+blended hedges and holds the midpoint of the positions prescribed by the Dynamic
+Programming Hedge and the Weekly Minimum-Variance Band. Comparing the DP--Weekly Blend
+with both components on the same paths shows how combining their trades affects fees
+and terminal risk.
+
+\subsection{Contract and pricing objective}
+\todo{Set up the bank's short knock-out put on each ETF. Give the common opening level
+and strike, then tabulate each fund's barrier and offered premium $P$. Walk through a
+settlement close in order: check the barrier, apply the holder's exercise rule or expiry
+payoff, liquidate the ETF holding, and charge the fee.}
+
+The bank sells one put on each ETF and receives the premium $P$ at inception.
+Each contract uses the reference level $I_t=100S_t/S_0$, where $S_t$ is the
+split-adjusted closing price before distributions. All three puts open at $I_0=100$,
+have strike $K=85$, and pay one dollar per point per contract.\footnote{Contract and
+account terms follow the project brief, \emph{Hedge the Put, Defend the Price},
+Sections 2--4.} Table~\ref{tab:contract-terms} gives the barrier $B$ and premium for
+each fund. At each close after inception, the bank first checks for a knock-out,
+which settles the put for zero if $I_t\ge B$. Below the barrier, the holder exercises early when
+the positive exercise payoff equals or exceeds the value of waiting. A put still
+live at the final close, session 251, pays $\max(K-I_t,0)$. Once the payoff is
+determined, the bank closes its ETF position and pays a fee of $c=0.005$ times the
+value traded, even on a knock-out.
+
+\begin{table}[H]
+\centering
+\caption{Knock-out barriers and opening premiums for one put per ETF.}\label{tab:contract-terms}
+\begin{tabular}{lrr}
+\toprule
+ETF & Barrier $B$ (points) & Premium $P$ (\$ per contract) \\
+\midrule
+VTI & 112 & 3.20 \\
+GLD & 114 & 3.04 \\
+XLK & 118 & 6.43 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{Define $C$ as cumulative trading fees, $W$ as the discounted final balance including
+the premium, and $X=W-P$ as premium-excluded P\&L. Explain how ETF gains, distributions,
+cash interest, the option payoff, and fees enter the account. Introduce the common score
+$L=-E[W]+0.1\operatorname{Var}(W)$ and required premium $P^*=P+L$. Explain why
+$P-P^*$ measures the cushion at the offered price.}
+
+The hedge starts with the premium in cash and zero ETF units. A holding of $h$ units
+earns $h$ times the change in reference level plus $h$ times the distribution per
+unit, so a short position owes distributions. Cash earns or pays interest at the
+cash rate, and each trade debits its fee from cash. We record cumulative fees $C$
+as the sum of the dollar charges from the opening trade through liquidation.
+After paying the holder, the bank discounts the remaining cash to inception to obtain
+final wealth $W$, including the premium. The hedge's premium-excluded P\&L is $X=W-P$.
+We score every hedge by $L=-E[W]+0.1\operatorname{Var}(W)$ in dollars per contract,
+with lower scores preferred. For a fixed hedge, an extra dollar of premium raises
+$W$ by one dollar on every path and leaves its variance unchanged. The premium that
+makes the score zero is therefore $P^*=P+L$, so $P-P^*$ is the cushion at the offered
+price, with a negative value indicating a shortfall.
+
+\subsection{Fixed Delta Band}
+\todo{For the Fixed Delta Band, define the put delta in ETF units and show how it determines
+the target for the bank's short put. Give the daily review schedule and the standard
+0.05-unit half-width. Work through a holding outside the band and compute the trade and
+fee required to reach the nearest edge. Explain when the bank keeps its holding.}
+
+The Fixed Delta Band offsets the short put's sensitivity to a small move in the ETF.
+If $V_t$ is the holder's put value, its delta $\Delta_t=\partial V_t/\partial I_t$
+is measured in reference ETF units and estimated by differencing nearby put values
+at the same conditional variance. The bank's short put has sensitivity $-\Delta_t$,
+so holding $\Delta_t$ ETF units offsets it to first order. At inception and each
+subsequent live close, the bank keeps any holding in $[\Delta_t-0.05,\Delta_t+0.05]$
+and otherwise trades to the nearest edge. For example, a delta of $-0.30$ gives a
+band from $-0.35$ to $-0.25$. From $-0.10$ units, the bank sells $0.15$ units to
+reach $-0.25$. At a reference level of 100, the fee is $0.005(100)(0.15)=\$0.075$.
+
+\subsection{Weekly Minimum-Variance Band}
+\todo{Derive the target for the Weekly Minimum-Variance Band as the covariance of the
+next-close liability and ETF gain divided by the variance of that gain. Include
+distributions in the ETF gain. Show how the 0.05-unit half-width applies at inception
+and every fifth session thereafter, and explain what happens to the holding if the put
+settles between reviews.}
+
+The Weekly Minimum-Variance Band targets the holding that minimizes the variance of
+the next session's hedge error. Let $Y_{t+1}$ be the put's value at the next close
+if it survives, or its payoff if it settles. Let $G_{t+1}=I_{t+1}+\delta_{t+1}-R_t I_t$
+be the gain on one financed ETF unit, where $\delta_{t+1}$ is its distribution and
+$R_t$ is the cash growth factor over the session. Conditional on the current close,
+the variance of $hG_{t+1}-Y_{t+1}$ is quadratic in $h$. Setting its derivative
+$2h\operatorname{Var}_t(G_{t+1})-2\operatorname{Cov}_t(Y_{t+1},G_{t+1})$ to zero
+gives the target
+\[
+  h_t^*=\frac{\operatorname{Cov}_t(Y_{t+1},G_{t+1})}{\operatorname{Var}_t(G_{t+1})}.
+\]
+At inception and every fifth session thereafter, the bank keeps its holding if it lies
+within $0.05$ units of this target and otherwise trades to the nearest edge. It holds
+that position between reviews and liquidates immediately if the put settles.
+
+\subsection{Dynamic Programming Hedge (reference)}
+\todo{Start with a single live close. Identify the inputs to the hedge decision: sessions
+remaining, ETF level, conditional variance, and inherited holding. Explain how the
+fitted GJR-GARCH model supplies weighted next-close outcomes and how backward valuation
+of the put determines exercise on those outcomes. The same holder rule applies to every hedge.}
+
+At a live close, the Dynamic Programming Hedge uses the sessions remaining, ETF
+level $I_t$, conditional return variance $v_t$, and inherited holding $h$.
+The fitted GJR-GARCH model maps 32 weighted Student-$t$ shocks to possible next
+levels and variances, allowing negative and positive shocks to affect variance
+differently. The model scales the next levels so expected ETF growth including
+distributions matches cash growth. Working back from expiry, the holder values
+waiting at the discounted weighted mean of the next-close put values. At each live
+pre-expiry exercise opportunity, the holder takes the immediate payoff if it is
+positive and at least as large as that continuation value. This rule maximizes the
+holder's modeled value and gives every hedge the same settlement close on a given path.
+
+\todo{Write the Bellman recursion for the Dynamic Programming Hedge and define each term in dollars discounted
+to inception. For each of the nine holdings from flat to one unit short, identify the
+fee on the change in position, the one-session hedge-error variance penalty, and the
+expected future cost. Show how liquidation enters at settlement. Work through a choice
+between keeping the inherited position and adjusting by one eighth of a unit: what
+reduction in risk and future cost would cover the fee? Distinguish the sum of local
+penalties used to choose trades from the terminal score $L$ used to evaluate them.}
+
+The bank chooses among nine holdings $\mathcal H=\{0,-1/8,\ldots,-1\}$ by minimizing
+expected fees plus a sum of one-session variance penalties. Let $d_t$ discount a dollar
+at close $t$ to inception, and let $J_t(h)$ be the minimum remaining cost in inception
+dollars at the current level and variance. For a proposed holding $a$, write
+$F_{t+1}(a)=J_{t+1}(a)$ at a surviving next close and
+$F_{t+1}(a)=c\,d_{t+1}I_{t+1}|a|$ at settlement. The Bellman recursion is
+\[
+ J_t(h)=\min_{a\in\mathcal H}\left\{
+ c\,d_t I_t|a-h|
+ +0.1\,d_{t+1}^2\operatorname{Var}_t(aG_{t+1}-Y_{t+1})
+ +E_t[F_{t+1}(a)]\right\}.
+\]
+The three terms charge for today's trade, penalize the discounted hedge error over
+one session, and carry forward the expected cost of the surviving hedge or its
+liquidation. At inception, moving from flat to $-1/8$ costs $0.005(100)/8=\$0.0625$.
+The move beats staying flat only if it reduces the sum of the last two terms by more
+than $0.0625$ dollars. These local penalties determine the trades, while the common
+score $L$ evaluates the resulting distribution of final wealth.
+
+\subsection{Terminal Rollout}
+\todo{Explain how Terminal Rollout scores each holding today. If the bank takes that holding
+and follows the Dynamic Programming Hedge from the next close onward, where does discounted terminal
+wealth end up? Define the target $T$ fixed at inception from the Dynamic Programming Hedge's expected
+terminal wealth and the risk-aversion parameter. Show how current cash, the candidate
+trade fee, and the continuation moments under the Dynamic Programming Hedge produce a conditional mean $m_h$ and variance
+$v_h$ for each candidate holding $h$.}
+
+\todo{Derive the action score $(m_h-T)^2+v_h$ from expected squared distance to $T$.
+Explain how two holdings with similar expected terminal wealth can receive different
+scores. Explain why Terminal Rollout executes the best current action and repeats
+the calculation at the next live close.}
+
+\subsection{Settlement Horizon}
+\todo{Explain how Settlement Horizon compares review periods of 5, 10, and 21 sessions
+on 4,096 common training paths per calibration and freezes the period with the lowest
+required premium. At a review, show how the decision weighs hedge-error variance over
+the holding period, today's trade fee, and the expected liquidation fee. Trace the
+holding to the next review or earlier settlement.}
+
+\subsection{DP--Weekly Blend}
+\todo{Show how the DP--Weekly Blend tracks the holdings of the Dynamic Programming Hedge
+and the Weekly Minimum-Variance Band separately and trades their midpoint in a single
+account. Use a close on which the component trades partially offset. Compute the ETF
+units traded and the fee on that net order. Explain how to compare fees and residual
+terminal risk with each component.}
+
+\subsection{Simulation and historical backtest design}
+\paragraph{Forward simulation.}
+\todo{Give the calibration cutoff, return and yield lookbacks, and number of common paths
+per fund. Explain how expected total ETF growth is set to the stipulated cash rate.
+Identify Cash Only as the unhedged benchmark and the Dynamic Programming Hedge as the
+reference for every paired difference. Define
+$\Delta P^*=P^*_{\mathrm{strategy}}-P^*_{\mathrm{DP}}$ where $P^*_{\mathrm{DP}}$ is the required premium of the
+Dynamic Programming Hedge. Explain how evaluating both hedges on identical paths yields the reported Monte Carlo interval.}
+
+\paragraph{Historical replay.}
+\todo{Describe the rolling 251-session contracts and the annual calibration using
+observations through the preceding year-end. Explain what information a hedge sees at
+each close, how actual distributions and short rates enter the account, and how the
+same openings are matched across policies. Identify overlapping windows and any
+model choices informed by later observations. Reference Appendix~\ref{app:estimates}
+for dates and sources.}
+
+\paragraph{Three-contract book.}
+\todo{Describe five books that each apply one family representative to all three ETFs. For the
+separate selection experiment, define the configured book and list the actual candidate menu for each leg. Explain how independent selection
+minimizes each leg's premium and how joint selection uses pairwise P\&L covariances to
+minimize the larger book premium under Gaussian and Student-$t$ dependence. Describe the
+separate training and evaluation paths used in simulation and the annual reselection
+applied to subsequent historical openings.}
