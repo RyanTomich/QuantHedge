@@ -112,7 +112,8 @@ def save_robust_book(config, data_dir, paths, seed, *, select_hedges=False):
     config_bytes = config.read_bytes()
     hedges = read_hedges(config_bytes)
     sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/combined_book.py",
-                                "benchmark/simulate_hedges.py", "benchmark/robust_book.py", "benchmark/book_selection.py"))
+                                "benchmark/simulate_hedges.py", "benchmark/uncertainty.py",
+                                "benchmark/robust_book.py", "benchmark/book_selection.py"))
     histories, inputs, calibrations = {}, {}, {}
     with TemporaryDirectory() as temporary:
         for fund in FUNDS:

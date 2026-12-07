@@ -8,13 +8,14 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from src.constants import ANNUAL_RATE, CONTRACTS, RISK_AVERSION, START_LEVEL
+from src.constants import ANNUAL_RATE, CONTRACTS, START_LEVEL
 from src.pricing import PutModel
 from src.scenarios import forward_paths, simulated_levels
 from .backtest_hedges import (
     DEFAULT_BAND_WIDTH, STRATEGIES, Bar, Result, add_strategy_argument, calibration,
     load_bars, needs_hedge_moments, selected_strategies, years_before,
 )
+from .uncertainty import paired_difference
 from .runs import SNAPSHOT_FILES, publish_run, run_destination, snapshot_sources, stage_input, summarize, write_csv
 
 
@@ -96,7 +97,7 @@ def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
     names = selected_strategies(strategies)
     started = datetime.now(timezone.utc)
     destination = run_destination(f"{fund} Monte Carlo", started, subdirectory="simulation")
-    sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/simulate_hedges.py"))
+    sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/simulate_hedges.py", "benchmark/uncertainty.py"))
     with TemporaryDirectory() as temporary:
         staged = Path(temporary) / "input.csv"
         fingerprint = stage_input(csv_path, staged)
@@ -146,18 +147,10 @@ def save_simulation(fund, csv_path, paths, seed, *, strategies=None):
 
 
 def paired_vs_dp(outcomes):
-    """Monte Carlo uncertainty in the difference of two terminal mean–variance scores."""
-    def contributions(results):
-        wealth = np.array([r.pnl for r in results])
-        return -wealth + RISK_AVERSION / 2 * (wealth - wealth.mean())**2
-
-    reference = contributions(outcomes["dp_hedge"])
+    reference = np.array([r.pnl for r in outcomes["dp_hedge"]])
     for name, results in outcomes.items():
-        difference = contributions(results) - reference
-        delta = difference.mean()
-        margin = 1.96 * difference.std(ddof=1) / np.sqrt(len(difference)) if len(difference) > 1 else np.nan
-        yield {"strategy": name, "delta_required_usd": delta, "paired_95_low_usd": delta - margin,
-               "paired_95_high_usd": delta + margin}
+        wealth = np.array([r.pnl for r in results])
+        yield {"strategy": name, **paired_difference(wealth, reference)}
 
 
 def main():

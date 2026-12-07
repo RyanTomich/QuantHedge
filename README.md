@@ -163,3 +163,28 @@ For historical replays, the cash proxy uses the previous federal business day's 
 In `src/hedg_strategies.py`, write a function taking `(state, position)` and returning the desired holding in reference units. Negative holdings are short. For example, `return position` keeps the existing hedge without a fee. The state contains the date, levels observed through the current close, sessions remaining, and contract terms. Register the hedge in `STRATEGIES` in `benchmark/backtest_hedges.py` to include it in the CLI and default comparison, or call `backtest(bars, contract, strategy)` directly on one complete path.
 
 When calling `backtest` directly, the default holder waits until expiry. To test early exercise, pass a function such as `exercise=lambda state: state.levels[-1] <= 80`. The engine checks the knock-out first, closes the hedge on termination, and discounts the final cash to the start date. Change premiums, barriers, strike, fees, cash rate, horizon, risk aversion, and example hedge size in `src/constants.py`.
+
+## Reproduce the Results exhibits
+
+From the repository root, activate the project environment and install the benchmark and plotting requirements. The three local daily price histories must cover the November 19, 2026 close. After installing the requirements, run the benchmark and pass the directory printed on its final line to the renderer.
+
+```sh
+python -m pip install -r benchmark/requirements.txt -r report/figures/requirements.txt
+python -m benchmark.report_results
+python -m report.generate_results --run runs/<timestamp>_report-results
+cd report
+latexmk -pdf report.tex
+```
+
+The benchmark writes raw per-strategy ETF paths and historical windows in timestamped child runs. The report run's `snapshot/run.json` identifies those children, the matched historical book run, input hashes, configurations, calibrations, and random streams. Its `book_path_wealth.csv` records VTI, GLD, and XLK discounted wealth on each joint evaluation path for each scenario and book. Re-render a specific run after editing figure or table styles by repeating the second module command.
+
+| Numerical CSV in the report run | Report output |
+|---|---|
+| `standalone_forward.csv` | Standalone cost, risk, and price table |
+| `paired_premiums.csv` | Paired forward premium-difference figure |
+| `standalone_historical.csv` | Historical cost, risk, and price table |
+| `settlement_outcomes.csv` | Conditional P&L and settlement frequency figure |
+| `book_prices.csv`, `book_selection_differences.csv` | Two-panel book pricing table and paired comparisons |
+| `annual_book_choices.csv` | Historical selection appendix table |
+
+The renderer writes native LaTeX tables under `report/tables/` and vector PDFs under `report/figures/`. The Results exhibits use a 5.5-inch print width, 10-point serif type, and grayscale markers. Table titles appear above the horizontal rules and figure captions below the plots. See the [NeurIPS 2026 author kit](https://neurips.cc/Conferences/2026/CallForPapers). Premium differences in the CSVs are dollars. The paired figure converts them to cents. Historical windows are matched on opening date, including when the three legs settle on different dates. The book selection criterion pools marginal estimates across copulas during training. The report evaluates each frozen book directly on summed wealth within each held-out copula.

@@ -228,5 +228,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Track the complete report directory.
+# Track report artifacts and skip generated caches.
 !/report/**
+/report/**/__pycache__/
+.DS_Store

@@ -142,7 +142,8 @@ def save_book(args):
     first_year = getattr(args, "first_year", None)
     sources = [*SNAPSHOT_FILES, "benchmark/combined_book.py"]
     if select:
-        sources.extend(["benchmark/book_selection.py", "benchmark/simulate_hedges.py", "benchmark/robust_book.py"])
+        sources.extend(["benchmark/book_selection.py", "benchmark/simulate_hedges.py",
+                        "benchmark/uncertainty.py", "benchmark/robust_book.py"])
     sources = snapshot_sources(sources)
     histories, inputs = {}, {}
     with TemporaryDirectory() as temporary:

@@ -2,6 +2,16 @@
 
 Follow the setup commands in [README.md](README.md). `data/download_market_history.py` produces the daily input files, `data/trailing_volatility_and_correlation.py` reports trailing volatility and correlations, `benchmark/backtest_hedges.py` reports historical hedge results, and `benchmark/simulate_hedges.py` reports single-fund Monte Carlo results.
 
+## December 7, 2026 — Five Results exhibits from one production benchmark
+
+Run `python -m benchmark.report_results` from the repository root and pass its printed directory to `python -m report.generate_results --run <directory>`. The README's exhibit map names the full-precision CSV behind each table and figure. Child runs retain path IDs, matched opening dates, settlement outcomes, policy settings and data fingerprints. The appendix reports the leg choices made at each annual reselection.
+
+Cash Only and a static short of 0.25 units provide simple benchmarks for the five family representatives. DP is the active comparator. The direct Blend–Weekly contrast uses within-path score differences just like the five DP comparisons. Historical tail means use the lowest 49 premium-excluded outcomes in 975 overlapping windows. In the settlement figure the lowest-premium forward family representative is held fixed in replay. An unobserved settlement category has a count of zero and undefined conditional P&L.
+
+For forward book pricing, retain the existing training criterion and candidate menus. On the held-out paths, score the sum of the three leg wealths separately under each copula. The earlier December 6 selection table pools the standalone estimates across the two evaluation scenarios. Direct scoring allows the committee to recover each displayed scenario premium from one sample of joint outcomes. All nine books share paths within each scenario. Fixed Delta Band uses the standard 0.05 half-width on all legs in the homogeneous book, including VTI, whose configured band uses 0.04.
+
+The [published dataset](runs/2026-12-07T181340.081089Z_report-results/snapshot/run.json) reconciles all scenario prices to direct path sums and pairwise covariances. Joint and independent selection required $9.470 and $9.482, respectively, under Student-t dependence. Their paired difference was −1.22 cents (95% Monte Carlo interval −3.34 to +0.90 cents). The $3.200 book cushion is much larger than this estimated selection gain. The all-Rollout and joint forward books matched on every path. An independent rerun of the [XLK forward benchmark](runs/simulation/2026-12-07T182243.108072Z_xlk-monte-carlo) reproduced its paths, summaries and paired comparisons byte for byte.
+
 ## December 6, 2026 — Terminal rollout, holding-period settlement and joint hedge selection
 
 Run the twelve default policies with `python -m benchmark.simulate_hedges VTI data/vti.csv --paths 32768 --seed 731021`. Use seeds 731022 for GLD and 731023 for XLK. For historical validation run `python -m benchmark.backtest_hedges VTI data/vti.csv --first-year 2022` for each fund. The holder, GARCH law, transaction cost and risk aversion are common to all strategies. These production forward prices use the empirical mean and population variance of discounted final wealth.
