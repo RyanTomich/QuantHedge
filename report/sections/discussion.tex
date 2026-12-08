@@ -1,17 +1,72 @@
 % !TEX root = ../report.tex
 \section{Discussion}
 
-\subsection{Hedge and pricing decisions by fund}
-\todo{Give the committee a hedge choice and a write-again decision at the offered premium
-for each fund. For VTI and GLD, weigh rollout's estimated forward saving against its
-paired uncertainty and its historical premium relative to DP. For XLK, judge the blend
-using the size of its advantage across both experiments and the downside outcomes that
-accompanied it. State which changes in fees, tail behavior, or calibration would put
-each decision in doubt, citing the corresponding evidence.}
+\subsection{Hedge and pricing decisions by ETF}
+
+We recommend writing all three puts at their offered premiums because an active hedge
+strategy reduces the bank's exposure to a large put payoff. In the forward simulation,
+Cash Only gives the highest mean discounted final wealth on each ETF, yet its required
+premium exceeds the offered premium on all three (Table~\ref{tab:standalone-prices}).
+Figure~\ref{fig:settlement-outcomes} shows how premium-excluded P\&L varies by settlement
+type. When a rising ETF knocks out the put, the put payoff is zero, but a short ETF
+position can lose value and incur a liquidation fee. When a falling ETF leads to exercise,
+gains on a short ETF position can fund part of the put payoff precisely when Cash Only
+would lose most. At the offered premiums, the reduction in the final-wealth variance
+penalty justifies the trading fees under the bank's pricing score.
+
+Cash Only performed well in the historical backtest because most puts had a zero put
+payoff. More than four in five contracts on each ETF ended in a knock-out, and none ended
+in early exercise (Figure~\ref{fig:settlement-outcomes}). On GLD even the puts that
+survived to expiry had a zero payoff, so Cash Only preserved the entire offered premium
+on every matched opening date. The 975 matched opening dates show what hedging cost
+during this period, but adjacent contracts share much of the same market history. The
+historical backtest includes returns investors earned above or below the cash rate,
+whereas the forward model sets expected ETF growth including distributions equal to
+cash growth. The historical ranking therefore carries more weight as evidence of the
+cost of hedging through a rally than as evidence of how often the bank will face a
+large put payoff on its next contract.
+
+For VTI and GLD we recommend Terminal Rollout, although the offered premiums also cover
+the required premiums for the Dynamic Programming Hedge. Terminal Rollout evaluates
+each trade by its effect on discounted final wealth. On both ETFs it reduces the
+final-wealth variance penalty just enough to offset its slightly lower mean discounted
+final wealth in the forward simulation (Table~\ref{tab:standalone-prices}). The paired
+95\% Monte Carlo intervals include zero for both ETFs, so even at the fitted calibration
+the direction of the difference in required premium is uncertain
+(Figure~\ref{fig:paired-premium-differences}). On matched opening dates in the historical
+backtest, Terminal Rollout's lower mean premium-excluded P\&L gave the Dynamic Programming
+Hedge the lower required premium (Table~\ref{tab:historical-hedges}). A higher trading fee
+rate or a calibration that gives Terminal Rollout less scope to reduce variance could
+favor the Dynamic Programming Hedge while leaving both offered premiums adequate.
+
+For standalone XLK we recommend the DP--Weekly Blend because Static Short leaves only
+a small premium cushion. Cash Only has its largest premium shortfall on XLK, and Static
+Short gives a premium cushion of only \$0.19 (Table~\ref{tab:standalone-prices}). The
+DP--Weekly Blend holds the midpoint of the ETF positions prescribed by the Dynamic
+Programming Hedge and the Weekly Minimum-Variance Band, so trades in opposite directions
+partly cancel. On XLK the DP--Weekly Blend incurs lower mean cumulative trading fees than
+the Weekly Minimum-Variance Band and leaves less variance of discounted final wealth
+than either component. Compared with the Dynamic Programming Hedge, the reduction in
+the final-wealth variance penalty outweighs the effect of the extra trading fees at the
+stated trading fee rate. Fixed Delta Band has a lower required premium in the historical
+backtest, but its mean premium-excluded P\&L in the worst 5\% of openings is lower
+than that of the DP--Weekly Blend (Table~\ref{tab:historical-hedges}). The lower
+required premium in the forward simulation and smaller losses in the worst historical
+openings favor the DP--Weekly Blend for the next XLK contract.
 
 \subsection{Recommendation for the three-contract book}
-\todo{Decide whether to write the three contracts together at the combined premium and
-specify how to hedge each leg. Explain why covariance can change the preferred XLK
-hedge when it enters the book. Weigh the incremental forward saving from joint selection,
-its uncertainty, and the configured book's historical performance. Explain how overlapping
-openings and historical risk premia affect the weight given to the backtest.}
+
+We recommend writing the three-contract book at the offered book premium of \$12.67 and
+using Terminal Rollout on all three legs. A loss on XLK matters more to the book when
+VTI or GLD also loses money on the same path. On paired simulation paths, switching XLK
+from the DP--Weekly Blend to Terminal Rollout reduces the covariance of its premium-excluded
+P\&L chiefly with VTI and to a lesser extent with GLD. Together those reductions outweigh
+Terminal Rollout's slightly higher standalone required premium on XLK. The estimated
+required book premium falls by only one to two cents, and the paired 95\% Monte Carlo
+interval under the Student-$t$ copula model includes zero (Table~\ref{tab:book-prices}).
+In the historical backtest, the configured book had a lower required book premium than
+the jointly selected book, helped by using Cash Only on GLD when every GLD put payoff
+was zero. For the next book, even the higher of the two copula models' required book
+premiums leaves a \$3.20 premium cushion with Terminal Rollout. Evidence that losses
+across the three book legs coincide more often or are more severe than either copula
+model allows would warrant revisiting the offered book premium.

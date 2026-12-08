@@ -62,9 +62,9 @@ python -m report.figures runs/20*/
 
 The renderer reads saved CSVs and, for combined books, `snapshot/run.json`. It writes PNGs directly to `report/figures/` as `<run-directory>__<figure-name>.png`. Rendering the same run refreshes its figures.
 
-A single-fund run produces five figures covering objective L, risk versus mean P&L, the P&L distribution and lower tail, premium-excluded P&L by start date, and outcomes by exit reason. A combined-book run produces three figures covering the P&L distribution, premium waterfall, and worst-window attribution.
+A single-ETF run produces five figures covering the pricing score, mean and standard deviation of discounted final wealth, its distribution and lower tail, premium-excluded P&L by opening date, and discounted final wealth and cumulative trading fees by settlement type. A three-contract book run shows the distribution of discounted final book wealth, contributions to the required book premium, and each leg’s premium-excluded P&L on the selected book’s worst opening date.
 
-The shared Matplotlib defaults live in `report/figures/style.py`. The objective chart uses a 3.5-inch column. Multi-panel charts and charts with long legends use the 7.16-inch full text width. Include each PNG at `width=\linewidth` in the corresponding LaTeX `figure` or `figure*` environment. Put the fund, sample period, and relevant run settings in the caption. For the objective chart, specify that lower values are better.
+The shared Matplotlib defaults live in `report/figures/style.py`. The pricing score chart uses a 3.5-inch column. Multi-panel charts and charts with long legends use the 7.16-inch full text width. Include each PNG at `width=\linewidth` in the corresponding LaTeX `figure` or `figure*` environment. Put the ETF, sample period, and relevant run settings in the caption. For the pricing score chart, specify that lower values are better.
 
 New plots should use `save_figures` with a drawing function, a width constant, a height in inches, and the drawing arguments. It applies the same 8-point ticks and legends, 9-point axis labels, and white background, then exports a 600-dpi PNG. Use the shared strategy colors and line patterns across comparisons.
 
@@ -176,15 +176,15 @@ cd report
 latexmk -pdf report.tex
 ```
 
-The benchmark writes raw per-strategy ETF paths and historical windows in timestamped child runs. The report run's `snapshot/run.json` identifies those children, the matched historical book run, input hashes, configurations, calibrations, and random streams. Its `book_path_wealth.csv` records VTI, GLD, and XLK discounted wealth on each joint evaluation path for each scenario and book. Re-render a specific run after editing figure or table styles by repeating the second module command.
+The benchmark writes raw per-strategy ETF paths and historical windows in timestamped child runs. The report run's `snapshot/run.json` identifies those children, the matched historical book run, input hashes, configurations, calibrations, and random streams. Its `book_path_wealth.csv` records VTI, GLD, and XLK discounted final wealth on each joint evaluation path for each copula model and book. Re-render a specific run after editing figure or table styles by repeating the second module command.
 
 | Numerical CSV in the report run | Report output |
 |---|---|
-| `standalone_forward.csv` | Standalone cost, risk, and price table |
-| `paired_premiums.csv` | Paired forward premium-difference figure |
-| `standalone_historical.csv` | Historical cost, risk, and price table |
-| `settlement_outcomes.csv` | Conditional P&L and settlement frequency figure |
-| `book_prices.csv`, `book_selection_differences.csv` | Two-panel book pricing table and paired comparisons |
-| `annual_book_choices.csv` | Historical selection appendix table |
+| `standalone_forward.csv` | Forward simulation of cumulative trading fees, discounted final wealth, and required premiums |
+| `paired_premiums.csv` | Differences in required premium on paired simulation paths |
+| `standalone_historical.csv` | Historical backtest of cumulative trading fees, premium-excluded P&L, and required premiums |
+| `settlement_outcomes.csv` | Premium-excluded P&L and frequency by settlement type |
+| `book_prices.csv`, `book_selection_differences.csv` | Required book premiums and paired differences in required book premium |
+| `annual_book_choices.csv` | Hedge strategies by book leg and opening year |
 
-The renderer writes native LaTeX tables under `report/tables/` and vector PDFs under `report/figures/`. The Results exhibits use a 5.5-inch print width, 10-point serif type, and grayscale markers. Table titles appear above the horizontal rules and figure captions below the plots. See the [NeurIPS 2026 author kit](https://neurips.cc/Conferences/2026/CallForPapers). Premium differences in the CSVs are dollars. The paired figure converts them to cents. Historical windows are matched on opening date, including when the three legs settle on different dates. The book selection criterion pools marginal estimates across copulas during training. The report evaluates each frozen book directly on summed wealth within each held-out copula.
+The renderer writes native LaTeX tables under `report/tables/` and vector PDFs under `report/figures/`. The Results exhibits use a 5.5-inch print width, 10-point serif type, and grayscale markers. Table titles appear above the horizontal rules and figure captions below the plots. See the [NeurIPS 2026 author kit](https://neurips.cc/Conferences/2026/CallForPapers). Differences in required premium in the CSVs are dollars. The paired figure converts them to cents. Historical windows are matched on opening date, including when the three legs settle on different dates. The book selection criterion pools marginal estimates across copulas during training. The report evaluates each frozen book directly on discounted final book wealth using fresh evaluation paths for each copula model.

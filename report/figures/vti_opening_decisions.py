@@ -13,6 +13,7 @@ from matplotlib.figure import Figure
 
 from benchmark.simulate_hedges import FundPath, contract_dates
 from src.constants import CONTRACTS, START_LEVEL, TRADING_FEE, RISK_AVERSION
+from report.terminology import DISPLAY_NAMES
 from src.hedg_strategies import State, weekly_minimum_variance_band
 from src.market import Market
 from src.pricing import PutModel
@@ -72,7 +73,7 @@ def draw(d):
     ink, blue = "#222222", PALETTE[2]
     fig = Figure(figsize=(FULL_WIDTH, 2.9))
     ax = fig.add_axes([.36, .16, .61, .81])
-    ax.set(xlim=(-.008, .261), ylim=(-.53, 2.6), yticks=[], xlabel="ETF units sold at inception")
+    ax.set(xlim=(-.008, .261), ylim=(-.53, 2.6), yticks=[], xlabel="ETF units sold at contract opening")
     ax.set_xticks([0, .05, .10, .15, .20, .25], ["0", "0.05", "0.10", "0.15", "0.20", "0.25"])
     ax.spines["left"].set_visible(False)
     ax.spines["bottom"].set_bounds(0, .25)
@@ -92,19 +93,19 @@ def draw(d):
         ax.vlines(x, y-.08, y+.095, color=ink, lw=1.0)
         ax.text(x, y+.125, label, ha="center", va="bottom", color=ink, size=8)
 
-    row(2, "Weekly Minimum-Variance Band")
+    row(2, DISPLAY_NAMES["weekly_minimum_variance_band"])
     middle = -d["beta"]
     width = d["width"]
     ax.fill_between([middle-width, middle+width], 1.94, 2.06,
                     color="#c5dce8", edgecolor="#888", linewidth=.6)
-    guide(middle, 2, f"One-session target {middle:.3f}")
+    guide(middle, 2, f"Target ETF position {middle:.3f}")
     sale(2, -d["week"])
 
-    row(1, "Settlement Horizon")
-    guide(-d["target"], 1, f"Risk alone {abs(d['target']):.3f}")
+    row(1, DISPLAY_NAMES["settlement_horizon"])
+    guide(-d["target"], 1, f"Hedge-error variance penalty alone {abs(d['target']):.3f}")
     sale(1, -d["settle"])
 
-    row(0, "Terminal Rollout")
+    row(0, DISPLAY_NAMES["terminal_rollout"])
     for i in range(3):
         units = i/8
         ax.plot(units, 0, marker="o", mec=ink, mfc="white", ms=4.4, mew=.85)

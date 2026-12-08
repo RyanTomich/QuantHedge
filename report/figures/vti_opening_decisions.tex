@@ -4,13 +4,13 @@
   \includegraphics[width=\linewidth]{figures/vti_opening_decisions.pdf}
   \caption{Opening hedge decisions for one 251-session VTI knock-out put under the
   19 November 2026 calibration. Each arrow gives the ETF units sold from an account
-  with \$3.20 in cash and no ETF position, at an opening level of 100, strike 85,
+  with the \$3.20 offered premium in cash and a zero ETF position, at an ETF reference level of 100 points, strike 85,
   and knock-out barrier 112. Weekly Minimum-Variance Band sells to the near edge of the
-  shaded band around its next-session hedge target. Settlement Horizon selects a
-  smaller short after accounting for the opening fee and expected liquidation fee
-  over its trained 10-session interval. Terminal Rollout evaluates nine holdings by
-  their expected squared distance from a \$6.47 discounted final-wealth target, assuming
-  the dynamic programming hedge takes over at the next live close. The three
-  smallest sales and their scores in dollars squared are shown. The other six score higher.}
+  shaded band around its target ETF position. Settlement Horizon selects a
+  smaller short ETF position after accounting for the opening trading fee and expected liquidation fee
+  over its 10-session review interval. Terminal Rollout evaluates nine candidate ETF positions by
+  their expected squared deviation from target, with target discounted final wealth of \$6.47, assuming
+  the Dynamic Programming Hedge takes over at the next live close. The three
+  smallest sales and their expected squared deviations from target are shown in dollars squared. The other six sales give larger deviations.}
   \label{fig:vti-opening-decisions}
 \end{figure*}

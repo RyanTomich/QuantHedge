@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from benchmark.report_spec import BOOKS, FAMILIES, PAIRS, REASONS, STRATEGIES
+from report.terminology import DISPLAY_NAMES
 from src.constants import CONTRACTS
 
 # The NeurIPS author kit uses a 5.5-inch text block and 10-point Times.
@@ -27,14 +28,6 @@ PRINT_STYLE = {
 }
 REPORT = Path(__file__).resolve().parent
 FUNDS = tuple(CONTRACTS)
-NAMES = dict(unhedged="Cash Only", fixed_short="Static Short", delta_band="Fixed Delta Band",
-             weekly_minimum_variance_band="Weekly Minimum-Variance Band", terminal_rollout="Terminal Rollout",
-             settlement_horizon="Settlement Horizon", dp_weekly_blend="DP–Weekly Blend",
-             dp_hedge="Dynamic Programming Hedge", minimum_variance_band="Daily Minimum-Variance Band",
-             configured="Configured", independent="Independent", joint="Joint")
-SHORT = dict(unhedged="Cash", delta_band="Delta", minimum_variance_band="Daily MV",
-             weekly_minimum_variance_band="Weekly MV", dp_hedge="DP", terminal_rollout="Rollout",
-             settlement_horizon="Horizon", dp_weekly_blend="Blend")
 STUDIES = ("forward", "historical")
 TABLES = ("standalone_forward", "paired_premiums", "standalone_historical", "settlement_outcomes",
           "book_prices", "book_selection_differences", "annual_book_choices")
@@ -99,14 +92,17 @@ def panel(title, columns):
 
 
 def table_file(path, caption, label, columns, lines):
+    environment = "tabularx" if "X" in columns else "tabular*"
+    spacing = r"@{}" if environment == "tabularx" else r"@{\extracolsep{\fill}}"
+    table_start = rf"\begin{{{environment}}}{{\linewidth}}{{{spacing}{columns}@{{}}}}"
     content = [
         r"\begin{table}[htbp]", r"\centering", r"\begin{minipage}{5.5in}",
         r"\centering\normalfont\fontfamily{ptm}\selectfont",
         r"\setlength{\abovecaptionskip}{0pt}\setlength{\belowcaptionskip}{7pt}",
         rf"\caption{{{caption}}}\label{{tab:{label}}}",
         r"\setlength{\tabcolsep}{2.5pt}",
-        rf"\begin{{tabular*}}{{\linewidth}}{{@{{\extracolsep{{\fill}}}}{columns}@{{}}}}",
-        r"\toprule", *lines, r"\bottomrule", r"\end{tabular*}",
+        table_start,
+        r"\toprule", *lines, r"\bottomrule", rf"\end{{{environment}}}",
         r"\end{minipage}", r"\end{table}",
     ]
     path.write_text("\n".join(content) + "\n")
@@ -116,34 +112,35 @@ def fund_table(frame, folder, historical):
     if historical:
         label = "historical-hedges"
         fields = ["mean_X", "sd_X", "tail_X", "fees", "required", "delta_DP"]
-        headers = ["Mean", "SD", r"Worst 5\%", "Mean fees", r"$P^*$", r"$\Delta P^*_{\rm DP}$"]
+        headers = ["Mean", "SD", r"\shortstack{Mean in\\worst 5\%}", r"$E[C]$", r"$P^*$", r"$\Delta P^*_{\rm DP}$"]
         first = frame.iloc[0]
         overall_minimum = frame.groupby("fund")["required"].transform("min")
         cash_minima = ((frame.strategy == "unhedged") & (frame.required == overall_minimum)).sum()
-        caption = (rf"Hedge outcomes in dollars per contract for matched openings from {first['first']} "
-                   rf"through {first['last']}, with overlapping windows. Worst 5\% averages each hedge's "
-                   rf"lowest {first.tail_count} outcomes. A negative $\Delta P^*_{{\rm DP}}$ means the hedge "
-                   r"required less premium than the Dynamic Programming Hedge on the same openings. "
-                   f"Cash Only has the lowest premium across all strategies on {cash_minima} of {len(FUNDS)} ETFs.")
-        lines = [r" & \multicolumn{3}{c}{P\&L before premium} & & & \\", r"\cmidrule(lr){2-4}"]
+        caption = (rf"Historical backtest on matched opening dates from {first['first']} through {first['last']}. "
+                   rf"Mean in worst 5\% averages the {first.tail_count} lowest values of premium-excluded P\&L "
+                   r"for each hedge strategy. $E[C]$ is mean cumulative trading fees. "
+                   r"$\Delta P^*_{\rm DP}$ is the strategy's required premium minus that of the Dynamic Programming Hedge. "
+                   f"Cash Only has the lowest required premium across all strategies on {cash_minima} of {len(FUNDS)} ETFs.")
+        lines = [r" & \multicolumn{3}{c}{Premium-excluded P\&L} & & & \\", r"\cmidrule(lr){2-4}"]
     else:
         label = "standalone-prices"
         fields = ["fees", "sd_W", "mean_W", "required", "cushion"]
-        headers = ["Mean fees", r"$\mathrm{SD}(W)$", r"$E[W]$", r"$P^*$", r"$P-P^*$"]
+        headers = [r"$E[C]$", r"$\mathrm{SD}(W)$", r"$E[W]$", r"$P^*$", r"$P-P^*$"]
         cash = frame.loc[frame.strategy == "unhedged", "cushion"]
         static = frame.loc[frame.strategy == "fixed_short", "cushion"]
-        caption = (r"Forward hedge outcomes in dollars per contract. Fees include liquidation, "
-                   r"and discounted terminal wealth $W$ includes the offered premium $P$. "
-                   rf"The offer falls short ($P-P^*<0$) on {(cash < 0).sum()} of {len(FUNDS)} ETFs "
+        caption = (r"Forward simulation. Mean cumulative trading fees $E[C]$ include the liquidation fee. "
+                   r"Discounted final wealth $W$ includes the offered premium $P$. "
+                   rf"The premium cushion $P-P^*$ is negative on {(cash < 0).sum()} of {len(FUNDS)} ETFs "
                    rf"with Cash Only and {(static < 0).sum()} with Static Short.")
         lines = []
-    caption += r" Bold marks the lowest required premium $P^*$ among the five hedge families for each ETF."
-    lines.append(tex_row(["Strategy", *headers]))
+    caption += (" All amounts are in dollars per contract. Bold marks the lowest required premium $P^*$ "
+                "among the five representative hedge strategies for each ETF.")
+    lines.append(tex_row(["Hedge strategy", *headers]))
     for fund in FUNDS:
         group = frame[frame.fund == fund].set_index("strategy")
         row = group.iloc[0]
-        info = (f"{int(row.openings):,} openings" if historical else
-                rf"offered \${row.paid:.2f}, {int(row.paths):,} paths")
+        info = (f"{int(row.openings):,} matched opening dates" if historical else
+                rf"offered premium \${row.paid:.2f}, {int(row.paths):,} paths")
         lines.extend([r"\midrule", panel(f"{fund} ({info})", len(fields) + 1)])
         best = min(FAMILIES, key=lambda s: group.loc[s, "required"])
         for s in STRATEGIES:
@@ -153,12 +150,12 @@ def fund_table(frame, folder, historical):
             if s == best:
                 i = fields.index("required")
                 values[i] = rf"\textbf{{{values[i]}}}"
-            lines.append(tex_row([NAMES[s], *values]))
+            lines.append(tex_row([DISPLAY_NAMES[s], *values]))
     table_file(folder / f"{label}.tex", caption, label, "l" + "r" * len(fields), lines)
 
 
 def leg_name(row, fund):
-    name = SHORT[row[f"{fund}_strategy"]]
+    name = DISPLAY_NAMES[row[f"{fund}_strategy"]]
     width = row[f"{fund}_band_width"]
     return f"{name} ({width:.2f})" if pd.notna(width) else name
 
@@ -166,54 +163,61 @@ def leg_name(row, fund):
 def book_tables(data, folder, meta):
     prices = data["book_prices"].set_index("book")
     diffs = data["book_selection_differences"].set_index("study")
-    headers = ["Book", "Gaussian", "Student-$t$", "Cushion", "Historical"]
-    lines = [tex_row(headers), r"\midrule", panel("A. Same policy on all three legs", 5)]
+    headers = ["Book", r"\shortstack{Gaussian\\copula model}", r"\shortstack{Student-$t$\\copula model}",
+               r"\shortstack{Premium\\cushion}", r"\shortstack{Historical\\backtest}"]
+    lines = [tex_row(headers), r"\midrule", panel("Same hedge strategy on all three book legs", 5)]
     for name in BOOKS:
         r = prices.loc[name]
         if name == "configured":
-            lines += [r"\midrule", panel("B. Fund-specific policies", 5)]
-        lines.append(tex_row([NAMES[name], *(money(r[k]) for k in ("gaussian", "student_t", "cushion", "historical"))]))
+            lines += [r"\midrule", panel("ETF-specific hedge strategies", 5)]
+        lines.append(tex_row([DISPLAY_NAMES[name], *(money(r[k]) for k in ("gaussian", "student_t", "cushion", "historical"))]))
         if name in ("configured", "independent", "joint"):
             legs = ", ".join(f"{fund} {leg_name(r, fund)}" for fund in FUNDS)
-            lines.append(rf"\multicolumn{{5}}{{l}}{{\quad {legs}}} \\")
+            lines.append(rf"\multicolumn{{5}}{{@{{}}p{{\linewidth}}@{{}}}}{{{legs}}} \\")
     hist = diffs.loc["historical"]
     comparisons = []
     for study, name in (("gaussian", "Gaussian"), ("student_t", "Student-$t$")):
         d = diffs.loc[study]
         comparisons.append(rf"${money(d.delta_required_usd)}\;[{money(d.paired_95_low_usd)}, "
-                           rf"{money(d.paired_95_high_usd)}]$ under {name} dependence")
+                           rf"{money(d.paired_95_high_usd)}]$ under the {name} copula model")
     caption = (
-        rf"Required premiums in dollars for one put on each ETF, with "
-        rf"{meta['forward_book']['paths_per_scenario']:,} forward paths per scenario. "
-        r"The cushion is the \$12.67 offer less the higher forward premium. "
-        r"Joint minus independent premium (paired 95\% Monte Carlo interval) is "
-        + " and ".join(comparisons) + ". "
-        + rf"In replay, joint selection changed mean wealth by ${hist.delta_mean_W:+.3f}$ and its SD by "
-        rf"${hist.delta_sd_W:+.3f}$ dollars relative to independent selection. "
-        r"MV denotes minimum variance and parentheses give band half-widths in ETF units."
+        rf"Required book premiums in dollars for one put per ETF, using "
+        rf"{meta['forward_book']['paths_per_scenario']:,} evaluation paths per copula model. "
+        r"The premium cushion is the offered book premium of \$12.67 less the higher required book premium. "
+        r"The required book premium for the jointly selected book minus that for the independently selected book "
+        r"(paired 95\% Monte Carlo interval) is " + " and ".join(comparisons) + ". "
+        + rf"In the historical backtest the same comparison gives differences of {hist.delta_mean_W:+.3f} dollars "
+        rf"in mean discounted final book wealth and {hist.delta_sd_W:+.3f} dollars in its standard deviation. "
+        r"Parentheses give band half-widths in ETF units."
     )
     table_file(folder / "book-prices.tex", caption, "book-prices", "lrrrr", lines)
 
     annual = data["annual_book_choices"].set_index(["year", "rule"])
-    lines = [tex_row(["Year", "Fit through", "Rule", *FUNDS, "Openings"])]
-    for year in sorted(annual.index.get_level_values("year").unique()):
-        lines.append(r"\midrule")
+    lines = [tex_row(["Book", *FUNDS])]
+    for year, group in annual.groupby(level="year", sort=True):
+        cutoff, = group.cutoff.unique()
+        openings, = group.openings.unique()
+        heading = f"Opening year {year}, calibration cutoff {cutoff}, {openings} matched opening dates"
+        lines.extend([r"\midrule", panel(heading, 4)])
         for rule in ("configured", "independent", "joint"):
-            row = annual.loc[(year, rule)]
-            lines.append(tex_row([str(year), row.cutoff, NAMES[rule], *(leg_name(row, f) for f in FUNDS), str(row.openings)]))
+            row = group.loc[(year, rule)]
+            lines.append(tex_row([DISPLAY_NAMES[rule], *(leg_name(row, f) for f in FUNDS)]))
     table_file(folder / "annual-book-choices.tex",
-               "Hedges for three-contract books by historical opening year. Independent and joint selection "
-               "use data through the preceding year-end, so their choices can change with each cohort. "
-               "Delta denotes Fixed Delta Band, Daily MV denotes Daily Minimum-Variance Band, and DP denotes "
-               "Dynamic Programming Hedge. Parentheses give band half-widths in ETF units.",
-               "annual-book-choices", "llllllr", lines)
+               "Hedge strategies for the three-contract book by opening year in the historical backtest. "
+               "Independent and joint selection use data through the preceding year-end. "
+               "Parentheses give band half-widths in ETF units.",
+               "annual-book-choices", r">{\raggedright\arraybackslash}X" * 2 +
+               r">{\hsize=.8\hsize\raggedright\arraybackslash}X"
+               r">{\hsize=1.2\hsize\raggedright\arraybackslash}X", lines)
 
 
 def paired_figure(frame):
-    fig = Figure(figsize=(PRINT_WIDTH, 2.55), layout="constrained")
+    fig = Figure(figsize=(PRINT_WIDTH, 3.05), layout="constrained")
     axes = fig.subplots(1, 3, sharex=True, sharey=True)
     positions = [6, 5, 4, 3, 2, .45]
-    labels = ["Fixed delta band", "Weekly MV band", "Terminal rollout", "Settlement horizon", "DP–Weekly blend", "Blend vs. Weekly"]
+    labels = [DISPLAY_NAMES[strategy] for strategy, _ in PAIRS]
+    strategy, comparator = PAIRS[-1]
+    labels[-1] = f"{DISPLAY_NAMES[strategy]} minus\n{DISPLAY_NAMES[comparator]}"
     for ax, fund in zip(axes, FUNDS):
         group = frame[frame.fund == fund].set_index(["strategy", "comparator"])
         ax.axvline(0, color="0.4", linewidth=.75, linestyle="--")
@@ -226,16 +230,17 @@ def paired_figure(frame):
             ax.plot(mid, y, marker, color="0.1", markersize=3.5)
         ax.set_title(fund)
         ax.set_yticks(positions, labels)
-        ax.set_ylim(-.2, 6.65)
+        ax.set_ylim(-.35, 6.65)
         ax.tick_params(axis="y", length=0)
         ax.xaxis.set_major_locator(MultipleLocator(5))
+    fig.supxlabel("Difference in required premium (cents per contract)")
     return fig
 
 
 def settlement_figure(frame):
     fig = Figure(figsize=(PRINT_WIDTH, 5.85), layout="constrained")
     axes = fig.subplots(3, 2, sharey="row")
-    categories = ["Knock-out", "Exercise", "Expiry"]
+    categories = ["Knock-out", "Early exercise", "Expiry"]
     for i, fund in enumerate(FUNDS):
         rows = frame[frame.fund == fund]
         strategy, = set(rows.strategy) - {"unhedged"}
@@ -261,12 +266,12 @@ def settlement_figure(frame):
             ax.set_xlim(-.50, 2.50)
             ax.yaxis.set_major_locator(MaxNLocator(4))
             if i == 0:
-                ax.set_title(("Forward simulation", "Historical replay")[j])
+                ax.set_title(("Forward simulation", "Historical backtest")[j])
             if j == 0:
                 ax.set_ylabel(fund, fontweight="bold")
             else:
                 ax.plot([], [], "o", markeredgecolor="0.1", markerfacecolor="white", markersize=4, label="Cash Only")
-                ax.plot([], [], "D", color="0.1", markersize=4, label=NAMES[strategy])
+                ax.plot([], [], "D", color="0.1", markersize=4, label=DISPLAY_NAMES[strategy])
                 ax.legend(loc="lower left", handlelength=1, handletextpad=.3, borderaxespad=.25, labelspacing=.15)
     fig.supylabel("Premium-excluded P&L (dollars per contract)")
     return fig

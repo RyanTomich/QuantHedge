@@ -4,15 +4,15 @@
 \begin{minipage}{5.5in}
 \centering\normalfont\fontfamily{ptm}\selectfont
 \setlength{\abovecaptionskip}{0pt}\setlength{\belowcaptionskip}{7pt}
-\caption{Hedge outcomes in dollars per contract for matched openings from 2022-01-03 through 2025-11-19, with overlapping windows. Worst 5\% averages each hedge's lowest 49 outcomes. A negative $\Delta P^*_{\rm DP}$ means the hedge required less premium than the Dynamic Programming Hedge on the same openings. Cash Only has the lowest premium across all strategies on 3 of 3 ETFs. Bold marks the lowest required premium $P^*$ among the five hedge families for each ETF.}\label{tab:historical-hedges}
+\caption{Historical backtest on matched opening dates from 2022-01-03 through 2025-11-19. Mean in worst 5\% averages the 49 lowest values of premium-excluded P\&L for each hedge strategy. $E[C]$ is mean cumulative trading fees. $\Delta P^*_{\rm DP}$ is the strategy's required premium minus that of the Dynamic Programming Hedge. Cash Only has the lowest required premium across all strategies on 3 of 3 ETFs. All amounts are in dollars per contract. Bold marks the lowest required premium $P^*$ among the five representative hedge strategies for each ETF.}\label{tab:historical-hedges}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{P\&L before premium} & & & \\
+ & \multicolumn{3}{c}{Premium-excluded P\&L} & & & \\
 \cmidrule(lr){2-4}
-Strategy & Mean & SD & Worst 5\% & Mean fees & $P^*$ & $\Delta P^*_{\rm DP}$ \\
+Hedge strategy & Mean & SD & \shortstack{Mean in\\worst 5\%} & $E[C]$ & $P^*$ & $\Delta P^*_{\rm DP}$ \\
 \midrule
-\multicolumn{7}{@{}l}{\textbf{VTI (975 openings)}} \\
+\multicolumn{7}{@{}l}{\textbf{VTI (975 matched opening dates)}} \\
 Cash Only & -0.029 & 0.357 & -0.572 & 0.000 & 0.041 & -2.236 \\
 Static Short & -2.322 & 1.479 & -3.341 & 0.263 & 2.541 & 0.263 \\
 \addlinespace[2pt]
@@ -24,7 +24,7 @@ DP–Weekly Blend & -2.207 & 1.049 & -4.750 & 0.292 & 2.317 & 0.039 \\
 \addlinespace[2pt]
 Dynamic Programming Hedge & -2.152 & 1.122 & -4.952 & 0.263 & 2.278 & 0.000 \\
 \midrule
-\multicolumn{7}{@{}l}{\textbf{GLD (975 openings)}} \\
+\multicolumn{7}{@{}l}{\textbf{GLD (975 matched opening dates)}} \\
 Cash Only & 0.000 & 0.000 & 0.000 & 0.000 & 0.000 & -0.270 \\
 Static Short & -2.846 & 1.251 & -4.046 & 0.266 & 3.003 & 2.733 \\
 \addlinespace[2pt]
@@ -36,7 +36,7 @@ DP–Weekly Blend & -0.527 & 0.493 & -1.996 & 0.063 & 0.551 & 0.282 \\
 \addlinespace[2pt]
 Dynamic Programming Hedge & -0.236 & 0.579 & -2.085 & 0.031 & 0.270 & 0.000 \\
 \midrule
-\multicolumn{7}{@{}l}{\textbf{XLK (975 openings)}} \\
+\multicolumn{7}{@{}l}{\textbf{XLK (975 matched opening dates)}} \\
 Cash Only & -0.111 & 1.032 & -2.200 & 0.000 & 0.217 & -4.029 \\
 Static Short & -3.577 & 1.919 & -5.109 & 0.269 & 3.945 & -0.301 \\
 \addlinespace[2pt]

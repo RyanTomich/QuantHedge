@@ -1,14 +1,13 @@
 \documentclass[10pt]{article}
 \usepackage[margin=0.75in]{geometry}
 \usepackage{graphicx}
-\usepackage{placeins}
-\usepackage{float}
 \usepackage{amssymb}
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage[round,authoryear]{natbib}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{figures/}}
@@ -26,6 +25,9 @@
 \newcommand{\rt}[1]{\textcolor{cyan}{(RT: #1)}}
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{TODO:} #1}}
 \setlength{\parskip}{0.35em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.1}
 
 \begin{document}
 
@@ -41,33 +43,32 @@
 \input{sections/discussion}
 \input{sections/references}
 
+\clearpage
 \appendix
 \section{Historical data and estimation windows}
 \label{app:estimates}
-\todo{Group the historical inputs by fund and annual calibration cohort. Record the
-data source, observation window, and decision date for the return model, distribution
-yield, and book dependence estimates. Give the range of contract opening and final dates
-covered by each fit. Flag choices informed by later data so the reader can trace the
-information available at the time of each decision.}
+\todo{For each ETF and opening year, give the source and exact observation dates
+for the return, annual distribution yield, and copula model estimates. Link each calibration to its
+calibration cutoff in Table~\ref{tab:annual-book-choices} and to the ranges of opening dates and scheduled expiry dates
+it covers. Cross-reference the 2020 selloff's role in setting the coefficient bound and
+identify the calibrations affected by that choice.}
 
 \input{tables/backtest-comparison}
 
 \section{Historical book selections}
 \label{app:annual-choices}
 
-Table~\ref{tab:annual-book-choices} identifies the hedges held by each book for
+Table~\ref{tab:annual-book-choices} identifies the hedge strategy on each book leg for
 contracts opened in each year. Each calibration uses data available by the preceding
 year-end. Independent selection compares candidates on each ETF separately.
 Joint selection also accounts for dependence across the three legs. The configured
-book keeps the same leg choices throughout the replay. The opening count gives the
-number of matched three-contract books evaluated with that year's choices.
+book keeps the same hedge strategy on each leg throughout the historical backtest. The count gives the
+number of matched opening dates evaluated with that year's choices.
 
 \input{tables/annual-book-choices}
-\FloatBarrier
 
 \section{AI Use}
-\todo{Close the appendix with a disclosure of any AI assistance in preparing the report.
-Identify the tasks assisted and how the authors checked the work. Keep this disclosure separate
-from the evidence for hedge performance.}
+\todo{Identify the report tasks that received AI assistance and describe how the
+authors checked that work.}
 
 \end{document}

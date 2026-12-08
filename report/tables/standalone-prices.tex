@@ -4,13 +4,13 @@
 \begin{minipage}{5.5in}
 \centering\normalfont\fontfamily{ptm}\selectfont
 \setlength{\abovecaptionskip}{0pt}\setlength{\belowcaptionskip}{7pt}
-\caption{Forward hedge outcomes in dollars per contract. Fees include liquidation, and discounted terminal wealth $W$ includes the offered premium $P$. The offer falls short ($P-P^*<0$) on 3 of 3 ETFs with Cash Only and 0 with Static Short. Bold marks the lowest required premium $P^*$ among the five hedge families for each ETF.}\label{tab:standalone-prices}
+\caption{Forward simulation. Mean cumulative trading fees $E[C]$ include the liquidation fee. Discounted final wealth $W$ includes the offered premium $P$. The premium cushion $P-P^*$ is negative on 3 of 3 ETFs with Cash Only and 0 with Static Short. All amounts are in dollars per contract. Bold marks the lowest required premium $P^*$ among the five representative hedge strategies for each ETF.}\label{tab:standalone-prices}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
-Strategy & Mean fees & $\mathrm{SD}(W)$ & $E[W]$ & $P^*$ & $P-P^*$ \\
+Hedge strategy & $E[C]$ & $\mathrm{SD}(W)$ & $E[W]$ & $P^*$ & $P-P^*$ \\
 \midrule
-\multicolumn{6}{@{}l}{\textbf{VTI (offered \$3.20, 32,768 paths)}} \\
+\multicolumn{6}{@{}l}{\textbf{VTI (offered premium \$3.20, 32,768 paths)}} \\
 Cash Only & 0.000 & 4.532 & 1.751 & 3.502 & -0.302 \\
 Static Short & 0.252 & 3.116 & 1.495 & 2.675 & 0.525 \\
 \addlinespace[2pt]
@@ -22,7 +22,7 @@ DP–Weekly Blend & 0.334 & 1.620 & 1.425 & 2.038 & 1.162 \\
 \addlinespace[2pt]
 Dynamic Programming Hedge & 0.284 & 1.733 & 1.476 & 2.024 & 1.176 \\
 \midrule
-\multicolumn{6}{@{}l}{\textbf{GLD (offered \$3.04, 32,768 paths)}} \\
+\multicolumn{6}{@{}l}{\textbf{GLD (offered premium \$3.04, 32,768 paths)}} \\
 Cash Only & 0.000 & 4.198 & 1.443 & 3.359 & -0.319 \\
 Static Short & 0.253 & 3.174 & 1.210 & 2.838 & 0.202 \\
 \addlinespace[2pt]
@@ -34,7 +34,7 @@ DP–Weekly Blend & 0.315 & 1.805 & 1.157 & 2.208 & 0.832 \\
 \addlinespace[2pt]
 Dynamic Programming Hedge & 0.261 & 1.929 & 1.210 & 2.202 & 0.838 \\
 \midrule
-\multicolumn{6}{@{}l}{\textbf{XLK (offered \$6.43, 32,768 paths)}} \\
+\multicolumn{6}{@{}l}{\textbf{XLK (offered premium \$6.43, 32,768 paths)}} \\
 Cash Only & 0.000 & 7.995 & 2.680 & 10.142 & -3.712 \\
 Static Short & 0.252 & 4.696 & 2.395 & 6.240 & 0.190 \\
 \addlinespace[2pt]

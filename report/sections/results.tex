@@ -1,30 +1,32 @@
 % !TEX root = ../report.tex
-\clearpage
 \section{Results}
 
 \subsection{Does hedging make the offered premium adequate for each ETF?}
 
-Cash Only requires a higher premium than the client paid on all three ETFs
-(Table~\ref{tab:standalone-prices}). A static short of 0.25 units brings all three
-required premiums below the offers. Its smallest cushion is on XLK, at just \$0.19
-per contract. On XLK the DP--Weekly Blend pays roughly twice the static hedge's fees
-and cuts the standard deviation of terminal wealth by more than half. That trade-off
-widens the cushion to \$1.68, the largest among the five XLK hedge families.
-Terminal Rollout gives the lowest premium estimate among the five on VTI and GLD.
+In the forward simulation, the required premium for Cash Only exceeds the offered premium on
+each ETF (Table~\ref{tab:standalone-prices}). Static Short brings the required premium below
+the offered premium on all three ETFs. Its smallest premium cushion is \$0.19 per contract on
+XLK. On XLK the DP--Weekly Blend incurs roughly twice the mean cumulative trading fees of
+Static Short and cuts the standard deviation of discounted final wealth by more than half.
+This widens the premium cushion to \$1.68, the largest among the five representative hedge
+strategies on XLK. Terminal Rollout gives the lowest estimated required premium among the
+five on VTI and GLD.
 
 \input{tables/standalone-prices}
-\clearpage
 
 \subsection{Which active hedges lower the required premium, and by how much?}
 
-Rollout's small advantage over DP on VTI and GLD is within the precision of the
-forward experiment (Figure~\ref{fig:paired-premium-differences}). Its paired
-interval crosses zero on all three ETFs. Only on XLK does the Blend lower the
-estimated premium relative to both DP and Weekly. It saves about 2 cents per
-contract against DP and 5 cents against Weekly. Compared with DP, the Blend pays
-more in fees, but the reduction in the variance penalty outweighs the decrease in
-mean wealth. Compared with Weekly, it both pays lower fees and leaves less wealth
-variance (Table~\ref{tab:standalone-prices}).
+On VTI and GLD, Terminal Rollout has a slightly lower estimated required premium than the
+Dynamic Programming Hedge (Figure~\ref{fig:paired-premium-differences}). The paired 95\%
+Monte Carlo interval for this difference includes zero on all three ETFs. Only on XLK does
+the DP--Weekly Blend have a lower estimated required premium than both of its components.
+Its required premium is about 2 cents per contract below that of the Dynamic Programming
+Hedge and 5 cents below that of the Weekly Minimum-Variance Band. Compared with the
+Dynamic Programming Hedge, the DP--Weekly Blend incurs higher mean cumulative trading fees,
+but the reduction in its final-wealth variance penalty outweighs its lower mean discounted
+final wealth. Compared with the Weekly Minimum-Variance Band, it has both lower mean
+cumulative trading fees and lower variance of discounted final wealth
+(Table~\ref{tab:standalone-prices}).
 
 \begin{figure}[htbp]
 \centering
@@ -33,40 +35,40 @@ variance (Table~\ref{tab:standalone-prices}).
 \setlength{\abovecaptionskip}{7pt}
 \includegraphics[width=\linewidth]{paired-premium-differences}
 \caption{Each marker shows the difference in required premium, in cents per contract,
-on common forward paths. The first five rows compare each hedge with the Dynamic
-Programming Hedge (DP), and the last compares the Blend with the Weekly Minimum-Variance
-(MV) Band. Negative values favor the named hedge. Bars show paired 95\% Monte Carlo
-intervals under the fitted model. An interval that crosses zero leaves the direction
-of the price difference uncertain.}
+on paired simulation paths. In the first five rows, subtract the required premium of the
+Dynamic Programming Hedge from that of the named strategy. The last row gives the required premium of
+the DP--Weekly Blend minus that of the Weekly Minimum-Variance Band. A negative value means the named strategy has a lower required premium than its comparator. Bars show paired 95\%
+Monte Carlo
+intervals under the fitted model. A paired interval that includes zero leaves the direction
+of the difference in required premium uncertain.}
 \label{fig:paired-premium-differences}
 \end{minipage}
 \end{figure}
-\clearpage
 
 \subsection{Do the hedge comparisons hold up on historical contracts?}
 
-Rollout's forward price advantage over DP reverses on both VTI and GLD in the
-matched historical openings (Table~\ref{tab:historical-hedges}). Its lower mean
-premium-excluded P\&L on these two funds raises its historical required premium.
-On XLK the Blend still requires less premium than either component. Fixed Delta
-Band nevertheless has the lowest historical premium among the five XLK family
-representatives. Cash Only has the lowest historical premium across all eight
-strategies on every fund. Adjacent openings share much of their subsequent market
-history, so the 975 observations describe this period with substantial overlap.
+On matched opening dates in the historical backtest, Terminal Rollout has a higher
+required premium than the Dynamic Programming Hedge on VTI and GLD
+(Table~\ref{tab:historical-hedges}). Its lower mean premium-excluded P\&L on both ETFs
+reverses their ranking from the forward simulation. On XLK the DP--Weekly Blend still
+has a lower required premium than either component. Fixed Delta Band has the lowest
+historical required premium among the five representative hedge strategies on XLK.
+Cash Only has the lowest historical required premium across all eight hedge strategies
+on every ETF. The 251-session historical windows for adjacent opening dates overlap,
+so the 975 matched opening dates share much of their market history.
 
 \input{tables/historical-hedges}
-\clearpage
 
-\subsection{Which settlement outcomes did the historical contracts test?}
+\subsection{Which settlement types occurred in the historical backtest?}
 
-Knock-outs account for most historical openings on every fund
-(Figure~\ref{fig:settlement-outcomes}). Cash Only breaks even before premium on
-a knock-out. A hedged account can
-still lose money on its ETF position and pays fees through liquidation. Early
-exercise occurs in each fund's forward simulation, where the unhedged desk incurs
-a loss whenever the holder exercises for a positive payoff. None of the historical
-openings ended in early exercise under the common holder rule. The replay therefore
-supplies evidence on hedge outcomes at knock-out and expiry, while the estimates
+Knock-outs account for most settlements on every ETF in the historical backtest
+(Figure~\ref{fig:settlement-outcomes}). Cash Only has zero premium-excluded P\&L on
+a knock-out. A bank using an active hedge strategy can still lose money on its ETF
+position and pay a liquidation fee. Early exercise occurs in each ETF's forward
+simulation, where a positive early-exercise payoff gives Cash Only a negative
+premium-excluded P\&L. Under the holder's exercise rule, none of the contracts on
+the matched opening dates ended in early exercise. The historical backtest therefore
+provides evidence on premium-excluded P\&L at knock-out and expiry, while estimates
 for early exercise depend on the forward model.
 
 \begin{figure}[htbp]
@@ -75,30 +77,31 @@ for early exercise depend on the forward model.
 \centering\normalfont\fontfamily{ptm}\selectfont
 \setlength{\abovecaptionskip}{7pt}
 \includegraphics[width=\linewidth]{settlement-outcomes}
-\caption{Terminal P\&L before premium by settlement type, in dollars per contract.
-Circles show the mean for Cash Only and diamonds the mean for the fund's
-lowest-premium forward hedge among the five families. Bars span the 10th to 90th
+\caption{Premium-excluded P\&L by settlement type, in dollars per contract.
+Circles show the mean for Cash Only and diamonds the mean for the representative hedge strategy with
+the lowest required premium
+for that ETF in the forward simulation. Bars span the 10th to 90th
 percentiles of individual outcomes. Counts and percentages give the frequency
-of each settlement type within a panel. In simulation the hedge reduces the
+of each settlement type within a panel. In the forward simulation the hedge reduces the
 average loss on early exercise for every ETF, at the cost of a loss on knock-outs.}
 \label{fig:settlement-outcomes}
 \end{minipage}
 \end{figure}
-\clearpage
 
-\subsection{Does the \$12.67 premium cover the three contracts together?}
+\subsection{Does the offered book premium of \$12.67 cover the three-contract book?}
 
-At the combined premium of \$12.67, each of the five family hedges leaves a cushion
-under both dependence models, while the all-cash book has a shortfall
-(Table~\ref{tab:book-prices}). Applying Terminal Rollout to all three ETFs gives
-the lowest required premium among the five under both models. Joint selection also
-chooses Rollout on all three legs for the forward contract. The more expensive Student-$t$ scenario requires
-\$9.470 for that book, leaving a cushion of \$3.200. Switching the independently
-selected XLK leg from the Blend to Rollout saves an estimated one to two cents
-on the whole book, and only the Gaussian interval excludes zero.
-Historically, annual joint selection raises mean wealth and reduces its standard
-deviation relative to independent selection, although the configured book has the
-lowest historical premium of the three selection rows.
+At the offered book premium of \$12.67, each of the five representative hedge strategies
+gives a positive premium cushion under both copula models when applied to all three legs.
+The Cash Only book has a premium shortfall (Table~\ref{tab:book-prices}). Terminal Rollout
+on all three legs gives the lowest required book premium among the five under both models.
+Joint selection also chooses Terminal Rollout on all three legs in the forward simulation.
+The Student-$t$ copula model gives the higher required book premium of \$9.470, leaving a
+premium cushion of \$3.200. Switching the independently selected XLK leg from the
+DP--Weekly Blend to Terminal Rollout reduces the estimated required book premium by one
+to two cents. Only the paired interval under the Gaussian copula model excludes zero.
+In the historical backtest, the jointly selected book has higher mean discounted final
+book wealth and a lower standard deviation of discounted final book wealth than the
+independently selected book. Of these two books and the configured book, the configured
+book has the lowest historical required book premium.
 
 \input{tables/book-prices}
-\FloatBarrier

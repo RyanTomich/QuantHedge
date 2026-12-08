@@ -4,13 +4,13 @@
 \begin{minipage}{5.5in}
 \centering\normalfont\fontfamily{ptm}\selectfont
 \setlength{\abovecaptionskip}{0pt}\setlength{\belowcaptionskip}{7pt}
-\caption{Required premiums in dollars for one put on each ETF, with 16,384 forward paths per scenario. The cushion is the \$12.67 offer less the higher forward premium. Joint minus independent premium (paired 95\% Monte Carlo interval) is $-0.020\;[-0.039, -0.001]$ under Gaussian dependence and $-0.012\;[-0.033, 0.009]$ under Student-$t$ dependence. In replay, joint selection changed mean wealth by $+0.108$ and its SD by $-0.175$ dollars relative to independent selection. MV denotes minimum variance and parentheses give band half-widths in ETF units.}\label{tab:book-prices}
+\caption{Required book premiums in dollars for one put per ETF, using 16,384 evaluation paths per copula model. The premium cushion is the offered book premium of \$12.67 less the higher required book premium. The required book premium for the jointly selected book minus that for the independently selected book (paired 95\% Monte Carlo interval) is $-0.020\;[-0.039, -0.001]$ under the Gaussian copula model and $-0.012\;[-0.033, 0.009]$ under the Student-$t$ copula model. In the historical backtest the same comparison gives differences of +0.108 dollars in mean discounted final book wealth and -0.175 dollars in its standard deviation. Parentheses give band half-widths in ETF units.}\label{tab:book-prices}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
 \toprule
-Book & Gaussian & Student-$t$ & Cushion & Historical \\
+Book & \shortstack{Gaussian\\copula model} & \shortstack{Student-$t$\\copula model} & \shortstack{Premium\\cushion} & \shortstack{Historical\\backtest} \\
 \midrule
-\multicolumn{5}{@{}l}{\textbf{A. Same policy on all three legs}} \\
+\multicolumn{5}{@{}l}{\textbf{Same hedge strategy on all three book legs}} \\
 Cash Only & 21.801 & 21.943 & -9.273 & 0.326 \\
 Fixed Delta Band & 9.814 & 10.042 & 2.628 & 7.843 \\
 Weekly Minimum-Variance Band & 9.508 & 9.709 & 2.961 & 7.752 \\
@@ -18,13 +18,13 @@ Terminal Rollout & 9.253 & 9.470 & 3.200 & 7.287 \\
 Settlement Horizon & 9.997 & 10.219 & 2.451 & 8.625 \\
 DP–Weekly Blend & 9.321 & 9.520 & 3.150 & 7.397 \\
 \midrule
-\multicolumn{5}{@{}l}{\textbf{B. Fund-specific policies}} \\
-Configured & 10.661 & 10.829 & 1.841 & 6.940 \\
-\multicolumn{5}{l}{\quad VTI Delta (0.04), GLD Cash, XLK Daily MV (0.06)} \\
-Independent & 9.273 & 9.482 & 3.188 & 7.383 \\
-\multicolumn{5}{l}{\quad VTI Rollout, GLD Rollout, XLK Blend} \\
-Joint & 9.253 & 9.470 & 3.200 & 7.188 \\
-\multicolumn{5}{l}{\quad VTI Rollout, GLD Rollout, XLK Rollout} \\
+\multicolumn{5}{@{}l}{\textbf{ETF-specific hedge strategies}} \\
+Configured book & 10.661 & 10.829 & 1.841 & 6.940 \\
+\multicolumn{5}{@{}p{\linewidth}@{}}{VTI Fixed Delta Band (0.04), GLD Cash Only, XLK Daily Minimum-Variance Band (0.06)} \\
+Independently selected book & 9.273 & 9.482 & 3.188 & 7.383 \\
+\multicolumn{5}{@{}p{\linewidth}@{}}{VTI Terminal Rollout, GLD Terminal Rollout, XLK DP–Weekly Blend} \\
+Jointly selected book & 9.253 & 9.470 & 3.200 & 7.188 \\
+\multicolumn{5}{@{}p{\linewidth}@{}}{VTI Terminal Rollout, GLD Terminal Rollout, XLK Terminal Rollout} \\
 \bottomrule
 \end{tabular*}
 \end{minipage}

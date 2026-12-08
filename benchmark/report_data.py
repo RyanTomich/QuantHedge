@@ -150,7 +150,8 @@ def assemble(destination, funds, book_run):
     sources = snapshot_sources((*SNAPSHOT_FILES, "benchmark/simulate_hedges.py", "benchmark/combined_book.py",
                                 "benchmark/book_selection.py", "benchmark/robust_book.py", "benchmark/report_books.py",
                                 "benchmark/report_data.py", "benchmark/report_spec.py", "benchmark/report_results.py",
-                                "benchmark/uncertainty.py", "report/generate_results.py", "report/figures/style.py",
+                                "benchmark/uncertainty.py", "report/generate_results.py", "report/terminology.py",
+                                "report/figures/style.py",
                                 "report/figures/requirements.txt"))
     with publish_run(destination, sources, settings) as run:
         samples.to_csv(run / "book_path_wealth.csv", index=False)

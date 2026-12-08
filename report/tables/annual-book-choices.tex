@@ -4,28 +4,32 @@
 \begin{minipage}{5.5in}
 \centering\normalfont\fontfamily{ptm}\selectfont
 \setlength{\abovecaptionskip}{0pt}\setlength{\belowcaptionskip}{7pt}
-\caption{Hedges for three-contract books by historical opening year. Independent and joint selection use data through the preceding year-end, so their choices can change with each cohort. Delta denotes Fixed Delta Band, Daily MV denotes Daily Minimum-Variance Band, and DP denotes Dynamic Programming Hedge. Parentheses give band half-widths in ETF units.}\label{tab:annual-book-choices}
+\caption{Hedge strategies for the three-contract book by opening year in the historical backtest. Independent and joint selection use data through the preceding year-end. Parentheses give band half-widths in ETF units.}\label{tab:annual-book-choices}
 \setlength{\tabcolsep}{2.5pt}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llllllr@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\hsize=.8\hsize\raggedright\arraybackslash}X>{\hsize=1.2\hsize\raggedright\arraybackslash}X@{}}
 \toprule
-Year & Fit through & Rule & VTI & GLD & XLK & Openings \\
+Book & VTI & GLD & XLK \\
 \midrule
-2022 & 2021-12-31 & Configured & Delta (0.04) & Cash & Daily MV (0.06) & 251 \\
-2022 & 2021-12-31 & Independent & DP & Rollout & Rollout & 251 \\
-2022 & 2021-12-31 & Joint & Rollout & Rollout & Rollout & 251 \\
+\multicolumn{4}{@{}l}{\textbf{Opening year 2022, calibration cutoff 2021-12-31, 251 matched opening dates}} \\
+Configured book & Fixed Delta Band (0.04) & Cash Only & Daily Minimum-Variance Band (0.06) \\
+Independently selected book & Dynamic Programming Hedge & Terminal Rollout & Terminal Rollout \\
+Jointly selected book & Terminal Rollout & Terminal Rollout & Terminal Rollout \\
 \midrule
-2023 & 2022-12-30 & Configured & Delta (0.04) & Cash & Daily MV (0.06) & 250 \\
-2023 & 2022-12-30 & Independent & Rollout & Rollout & Daily MV (0.06) & 250 \\
-2023 & 2022-12-30 & Joint & Rollout & Rollout & Daily MV (0.06) & 250 \\
+\multicolumn{4}{@{}l}{\textbf{Opening year 2023, calibration cutoff 2022-12-30, 250 matched opening dates}} \\
+Configured book & Fixed Delta Band (0.04) & Cash Only & Daily Minimum-Variance Band (0.06) \\
+Independently selected book & Terminal Rollout & Terminal Rollout & Daily Minimum-Variance Band (0.06) \\
+Jointly selected book & Terminal Rollout & Terminal Rollout & Daily Minimum-Variance Band (0.06) \\
 \midrule
-2024 & 2023-12-29 & Configured & Delta (0.04) & Cash & Daily MV (0.06) & 252 \\
-2024 & 2023-12-29 & Independent & Rollout & Rollout & Rollout & 252 \\
-2024 & 2023-12-29 & Joint & Rollout & DP & Daily MV (0.06) & 252 \\
+\multicolumn{4}{@{}l}{\textbf{Opening year 2024, calibration cutoff 2023-12-29, 252 matched opening dates}} \\
+Configured book & Fixed Delta Band (0.04) & Cash Only & Daily Minimum-Variance Band (0.06) \\
+Independently selected book & Terminal Rollout & Terminal Rollout & Terminal Rollout \\
+Jointly selected book & Terminal Rollout & Dynamic Programming Hedge & Daily Minimum-Variance Band (0.06) \\
 \midrule
-2025 & 2024-12-31 & Configured & Delta (0.04) & Cash & Daily MV (0.06) & 222 \\
-2025 & 2024-12-31 & Independent & Rollout & Rollout & Rollout & 222 \\
-2025 & 2024-12-31 & Joint & Rollout & Rollout & Daily MV (0.06) & 222 \\
+\multicolumn{4}{@{}l}{\textbf{Opening year 2025, calibration cutoff 2024-12-31, 222 matched opening dates}} \\
+Configured book & Fixed Delta Band (0.04) & Cash Only & Daily Minimum-Variance Band (0.06) \\
+Independently selected book & Terminal Rollout & Terminal Rollout & Terminal Rollout \\
+Jointly selected book & Terminal Rollout & Terminal Rollout & Daily Minimum-Variance Band (0.06) \\
 \bottomrule
-\end{tabular*}
+\end{tabularx}
 \end{minipage}
 \end{table}
